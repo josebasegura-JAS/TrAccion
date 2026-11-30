@@ -1,4 +1,4 @@
-import SqliteDatabase from 'better-sqlite3';
+import { openSqliteDatabase } from './sqliteConnection.js';
 import type { Database } from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import {
@@ -120,7 +120,7 @@ export async function removeTicketRestauranteCalendarWithPeopleAtomically(
 
   try {
     return await lockManager.withDatabaseOperationLock(status.path, async () => {
-      const db = new SqliteDatabase(status.path, { fileMustExist: true, timeout: 15_000 });
+      const db = openSqliteDatabase(status.path, { busyTimeoutMs: 15_000, existingActiveDatabase: true });
 
       try {
         const transaction = db.transaction((): AtomicTicketCalendarRemovalResult => {
