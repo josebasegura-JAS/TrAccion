@@ -90,10 +90,10 @@ describe('sqliteConnection — openSqliteDatabase', () => {
     original.close();
     const db = openSqliteDatabase(databasePath, { busyTimeoutMs: 15000, existingActiveDatabase: true });
     try {
-      expect(db.pragma('foreign_keys', { simple: true })).toBe(1);
-      expect(db.pragma('synchronous', { simple: true })).toBe(1);
-      expect(db.pragma('journal_mode', { simple: true })).toBe('delete');
-      expect(db.pragma('busy_timeout', { simple: true })).toBe(15000);
+      expect(db.pragma('foreign_keys')).toEqual([{ foreign_keys: 1 }]);
+      expect(db.pragma('synchronous')).toEqual([{ synchronous: 1 }]);
+      expect(db.pragma('journal_mode')).toEqual([{ journal_mode: 'delete' }]);
+      expect(db.pragma('busy_timeout')).toEqual([{ timeout: 15000 }]);
       expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).toEqual([{ name: 'schema_migrations' }]);
     } finally { db.close(); }
   });
