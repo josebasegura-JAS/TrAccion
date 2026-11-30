@@ -964,7 +964,14 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
   saveManutenciones: async (drafts) => {
     const state = get();
     const now = nowIso();
-    const result = state.manutenciones.filter((row) => !row.deletedAt).map((row) => ({ ...row }));
+    const direct = hasTicketRestauranteManutencionesSqliteRepository();
+    // La acción de UI mantiene el lock de módulo durante lectura y escritura.
+    // No deduplicar contra una caché anterior a la adquisición del lock.
+    const confirmed = direct ? await loadTicketRestauranteManutencionRecordsFromSqlite() : null;
+    if (direct && !confirmed) return { ok: false, message: 'No se pueden verificar las manutenciones actuales en SQLite.' };
+    const source = confirmed ? parseTicketManutencionRecords(confirmed) : state.manutenciones;
+    if (confirmed) manutencionSqliteUpdatedAt = new Map(confirmed.map(record => [record.id, record.updatedAt]));
+    const result = source.filter((row) => !row.deletedAt).map((row) => ({ ...row }));
     const existingKeys = new Set(
       result.map(
         (row) => `${normalizeTicketEmployeeNumber(row.empleado)}|${row.fechaGasto}`,
@@ -990,7 +997,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
     });
 
     if (conflictingDays.size) return { ok: false, message: 'El mismo día de gasto ya está imputado en otro mes: ' + [...conflictingDays].join(', ') };
-    if (!newRows.length) return { ok: true };
+    if (!newRows.length) { if (confirmed) set({ manutenciones: source }); return { ok: true }; }
     const manutenciones = [...result, ...newRows];
 
     if (hasTicketRestauranteManutencionesSqliteRepository()) {
@@ -1014,7 +1021,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
         const reloadedRecords = await loadTicketRestauranteManutencionRecordsFromSqlite();
         if (reloadedRecords) {
           const reloadedManutenciones = parseTicketManutencionRecords(reloadedRecords);
-          updateManutencionSqliteUpdatedAtMap(reloadedManutenciones);
+          manutencionSqliteUpdatedAt = new Map(reloadedRecords.map(record => [record.id, record.updatedAt]));
           set({ manutenciones: reloadedManutenciones });
         } else {
           newRows.forEach((row) => manutencionSqliteUpdatedAt.set(row.id, row.updatedAt));
