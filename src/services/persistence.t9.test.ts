@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { hydrateLocalStorageFromSqlite, readHydrationMetadata, applyPersistedRecordsSnapshotToLocalStorage, writeRendererStorageCache, writeSharedStorageItemsAtomicallyAsync, writeSharedStorageItemAsync, readStorageItem } from './persistence';
+import { applyConfirmedPersistedRecord, hydrateLocalStorageFromSqlite, readHydrationMetadata, applyPersistedRecordsSnapshotToLocalStorage, writeRendererStorageCache, writeSharedStorageItemsAtomicallyAsync, writeSharedStorageItemAsync, readStorageItem } from './persistence';
 import { SQLITE_HYDRATION_METADATA_KEY, SQLITE_RECORD_METADATA_KEY } from './persistenceKeys';
 import { publishDatabaseStatus } from './databaseStatus';
 import { resetDatabaseConnectivityBlock, publishDatabaseConnectivityBlock } from './editingAvailability';
@@ -107,5 +107,31 @@ describe('T9: hidratación y escritura compartida en modo producción simulado',
   it('rechaza lote mixto de preferencias y datos compartidos', async () => {
     expect(await writeSharedStorageItemsAtomicallyAsync([{ key, value: '[]' }, { key: 'visual.preference', value: 'x' }])).toMatchObject({ ok: false });
     expect(batch).not.toHaveBeenCalled();
+  });
+  it('F2 uses session cache for OCC when metadata is missing', async () => {
+    writeRendererStorageCache(key, record.value);
+    get.mockResolvedValue({ status, record });
+    expect(await writeSharedStorageItemAsync(key, '[]')).toMatchObject({ ok: true });
+    expect(save).toHaveBeenCalledWith({ key, value: '[]', expectedUpdatedAt: stamp });
+  });
+  it('F2 uses session cache for atomic OCC when metadata is missing', async () => {
+    writeRendererStorageCache(key, record.value);
+    get.mockImplementation(async (k: string) => ({ status, record: k === key ? record : null }));
+    expect(await writeSharedStorageItemsAtomicallyAsync([{ key, value: '[]' }, { key: second, value: '[]' }])).toMatchObject({ ok: true });
+    expect(batch).toHaveBeenCalledWith([{ key, value: '[]', expectedUpdatedAt: stamp }, { key: second, value: '[]', expectedUpdatedAt: null }]);
+  });
+  it('F2 preserves real conflict when cache differs from SQLite', async () => {
+    writeRendererStorageCache(key, '[]');
+    get.mockResolvedValue({ status, record });
+    expect(await writeSharedStorageItemAsync(key, '[]')).toMatchObject({ ok: false });
+    expect(save).not.toHaveBeenCalled();
+  });
+  it('F2 confirmed record updates session cache and removes durable business copy', () => {
+    window.localStorage.setItem(key, '[]');
+    applyConfirmedPersistedRecord(key, record.value, stamp);
+    expect(readStorageItem(key)).toBe(record.value);
+    expect(window.sessionStorage.getItem(key)).toBe(record.value);
+    expect(window.localStorage.getItem(key)).toBeNull();
+    expect(JSON.parse(window.localStorage.getItem(SQLITE_RECORD_METADATA_KEY)!)[key]).toBe(stamp);
   });
 });
