@@ -412,6 +412,9 @@ function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt
       event.preventDefault();
     }
   });
+  mainWindow.webContents.on('will-prevent-unload', (event) => {
+    if (isRendererCloseApproved && isQuitAfterSqlitePersistenceClosed) event.preventDefault();
+  });
   mainWindow.on('close', (event) => {
     if (isRendererCloseApproved || isShutdownInProgress || isQuitAfterSqlitePersistenceClosed) return;
     event.preventDefault();
@@ -453,6 +456,7 @@ function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt
     });
   }
   mainWindow.webContents.on('render-process-gone', (_event, details) => {
+      requestMainWindowShow(false);
       reportRendererFailure('Proceso renderer finalizado: ' + details.reason);
       dialog.showErrorBox('TrAcción · Error de interfaz', 'El proceso de interfaz ha terminado: ' + details.reason + '. Consulta last-startup-performance.json.');
     });
