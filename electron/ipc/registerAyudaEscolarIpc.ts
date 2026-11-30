@@ -172,6 +172,7 @@ async function withTemporaryMsg(
 }
 
 async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): Promise<SchoolHelpResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Outlook real desactivado en PRUEBAS (Ayuda escolar).' };
   if (process.platform !== 'win32') return { ok: false, message: 'La lectura de Outlook solo está disponible en Windows.' };
   if (!isArrayBufferLike(buffer)) return { ok: false, message: 'El contenido del correo no es válido.' };
   try {
@@ -202,13 +203,12 @@ async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): 
 }
 
 async function archiveSchoolHelpMessage(payload: SchoolHelpArchivePayload): Promise<SchoolHelpResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Archivado mediante Outlook real desactivado en PRUEBAS (Ayuda escolar).' };
   if (process.platform !== 'win32') return { ok: false, message: 'El archivado de Outlook solo está disponible en Windows.' };
   if (!payload || typeof payload.fileName !== 'string' || !isArrayBufferLike(payload.buffer) || typeof payload.basePath !== 'string' || typeof payload.employeeName !== 'string') {
     return { ok: false, message: 'Datos de archivado no válidos.' };
   }
-  const basePath = getTraccionEnvironment() === 'test'
-    ? await resolveTestOutputDirectory(getSqliteStatus(), 'documentos', 'ayuda-escolar').catch(() => '')
-    : payload.basePath.trim();
+  const basePath = payload.basePath.trim();
   if (!basePath) return { ok: false, message: 'Configura primero la carpeta de Ayuda escolar.' };
   const employeeName = sanitizeFileStem(payload.employeeName);
   try {
