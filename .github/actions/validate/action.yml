@@ -84,7 +84,7 @@ runs:
       shell: pwsh
       run: |
         $timer = [System.Diagnostics.Stopwatch]::StartNew()
-        # T11B.4: conservar cuatro workers tras el benchmark en Windows.
+        # T11B.4: cinco workers en CI, priorizando la mediana de duración.
         npm run test:coverage:ci
         $testExitCode = $LASTEXITCODE
         $timer.Stop()
