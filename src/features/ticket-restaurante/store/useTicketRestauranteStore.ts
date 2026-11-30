@@ -1002,8 +1002,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
         })),
       );
       if (!saveResult) {
-        // Sin repositorio disponible pese al check anterior (caso límite):
-        // sigue con el camino localStorage más abajo.
+        return { ok: false, message: 'SQLite no confirmó el guardado de las manutenciones.' };
       } else if (!saveResult.ok) {
         return {
           ok: false,
@@ -1025,8 +1024,13 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
       }
     }
 
-    commitTicketState(set, { manutenciones }, [[MANUTENCIONES_STORAGE_KEY, manutenciones]]);
-    return { ok: true };
+    try {
+      await persist(MANUTENCIONES_STORAGE_KEY, manutenciones);
+      set({ manutenciones });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : 'No se han podido guardar las manutenciones.' };
+    }
   },
   removeManutencion: async (id) => {
     const state = get();
@@ -1062,9 +1066,15 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
         set({ manutenciones });
         return { ok: true };
       }
+      return { ok: false, message: 'SQLite no confirmó la eliminación de la manutención.' };
     }
 
-    commitTicketState(set, { manutenciones }, [[MANUTENCIONES_STORAGE_KEY, manutenciones]]);
-    return { ok: true };
+    try {
+      await persist(MANUTENCIONES_STORAGE_KEY, manutenciones);
+      set({ manutenciones });
+      return { ok: true };
+    } catch (error) {
+      return { ok: false, message: error instanceof Error ? error.message : 'No se han podido guardar las manutenciones.' };
+    }
   },
 }));
