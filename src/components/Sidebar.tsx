@@ -163,7 +163,7 @@ export function Sidebar({
     <aside className={`relative z-30 h-screen shrink-0 transition-[width] duration-300 ease-out ${shouldShowPanel && isPinned ? 'w-[22rem]' : 'w-[4.5rem]'}`}>
       <div className="fixed inset-y-0 left-0 z-40 flex w-[4.5rem] flex-col border-r border-white/10 bg-gradient-to-b from-metro-navy via-metro-topbar to-[#08111F] text-white shadow-2xl shadow-slate-950/40">
         <div className="flex h-16 items-center justify-center border-b border-white/10 px-2">
-          <button aria-label="Ir a Inicio" className="rounded-xl p-1 transition hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-metro-red/60" data-tip="Ir a Inicio" onClick={handleLogoSelect} type="button">
+          <button aria-label="TrAcción — volver al panel principal" className="rounded-xl p-1 transition hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-metro-red/60" data-tip="Ir a Inicio" onClick={handleLogoSelect} type="button">
             <img alt="TrAcción" className="h-11 w-11 object-contain" src={traccionLogoSrc} />
           </button>
         </div>
