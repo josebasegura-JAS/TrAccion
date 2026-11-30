@@ -67,6 +67,15 @@ runs:
       shell: pwsh
       run: |
         node -e "const Sqlite=require('better-sqlite3');const db=new Sqlite(':memory:');console.log('SQLite disponible en Node '+process.version+': '+db.prepare('select sqlite_version() as version').get().version);db.close()"
+    - name: Auditoría de dependencias de producción (informe)
+      if: ${{ inputs.lane == 'calidad' }}
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path audit-results | Out-Null
+        npm audit --omit=dev --json --audit-level=low > audit-results/npm-production-audit.json
+        $auditCode = $LASTEXITCODE
+        node scripts/report-production-audit.mjs audit-results/npm-production-audit.json $auditCode report
+        exit $LASTEXITCODE
     - name: TypeScript de pruebas, Electron y E2E
       if: ${{ inputs.lane == 'calidad' }}
       shell: pwsh
