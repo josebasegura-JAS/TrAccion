@@ -1,3 +1,4 @@
+import { cleanupAfterChild, terminateTimedOutChild } from '../childTermination.js';
 import { matchesConfiguredPath, readSharedPathSettings, schoolHelpDirectory } from './configuredPathPolicy.js';
 import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 import { resolveTestOutputDirectory } from '../persistence/testOutputPaths.js';
@@ -51,6 +52,7 @@ async function runPowerShellJson(script: string, args: string[]): Promise<unknow
   const stamp = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
   const scriptPath = path.join(tmpdir(), `traccion-school-help-${stamp}.ps1`);
   await writeFile(scriptPath, script, 'utf8');
+  let failure: unknown;
   try {
     const output = await new Promise<string>((resolve, reject) => {
       const child = spawn('powershell.exe', [
@@ -61,8 +63,7 @@ async function runPowerShellJson(script: string, args: string[]): Promise<unknow
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
       child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); });
       const timer = setTimeout(() => {
-        try { child.kill(); } catch { /* no terminar Outlook */ }
-        reject(new Error('Outlook no respondió en 60 segundos. Comprueba si hay documentos parcialmente archivados antes de repetir.'));
+        reject(terminateTimedOutChild(child, 'Outlook no respondió en 60 segundos. Comprueba si hay documentos parcialmente archivados antes de repetir.'));
       }, 60_000);
       child.on('error', error => { clearTimeout(timer); reject(error); });
       child.on('close', (code) => {
@@ -72,9 +73,8 @@ async function runPowerShellJson(script: string, args: string[]): Promise<unknow
       });
     });
     return output ? JSON.parse(output) : null;
-  } finally {
-    await rm(scriptPath, { force: true });
-  }
+  } catch (error) { failure = error; throw error; }
+  finally { await cleanupAfterChild(failure, () => rm(scriptPath, { force: true })); }
 }
 
 const SCHOOL_HELP_INSPECT_SCRIPT = String.raw`
@@ -173,8 +173,10 @@ async function withTemporaryMsg(
   await mkdir(tempDirectory, { recursive: true });
   const msgPath = path.join(tempDirectory, safeName);
   await writeFile(msgPath, Buffer.from(buffer));
+  let failure: unknown;
   try { return await action(msgPath); }
-  finally { await rm(tempDirectory, { recursive: true, force: true }); }
+  catch (error) { failure = error; throw error; }
+  finally { await cleanupAfterChild(failure, () => rm(tempDirectory, { recursive: true, force: true })); }
 }
 
 async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): Promise<SchoolHelpResult> {
