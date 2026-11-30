@@ -120,7 +120,7 @@ function EmployeeEditorSession({ employee, mode, onDone }: { employee: Employee 
   const versionChanged = !isCreate && originalVersion !== (employee ? JSON.stringify(employee) : null);
   const canSubmit = Boolean(draft.empleado.trim() && draft.nombreApellidos.trim()) && !isReadOnly && !saving && !versionChanged;
   const recoveryKey = buildRecoverableDraftKey('plantilla', employee?.empleado ?? '__new__');
-  const { clearDraft: clearRecoveryDraft, dialogNode: recoveryDialogNode } = useRecoverableDraft({ currentValue: draft, initialValue: initialDraft, enabled: !isCreate || !isReadOnly, onRecover: setDraft, storageKey: recoveryKey });
+  const { clearDraft: clearRecoveryDraft, dialogNode: recoveryDialogNode } = useRecoverableDraft({ currentValue: draft, initialValue: initialDraft, enabled: !isReadOnly && !versionChanged, onRecover: setDraft, storageKey: recoveryKey });
   const { requestClose, dialogNode } = useUnsavedChanges({ currentValue: draft, initialValue: initialDraft, enabled: true, onDiscard: () => { clearRecoveryDraft(); onDone(); } });
   const formRef = useRef<HTMLFormElement>(null);
   const closeEditor = () => { if (!mutationInFlight.current) void requestClose(); };
