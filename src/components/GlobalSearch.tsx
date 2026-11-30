@@ -97,7 +97,7 @@ function buildQuickSearch(label: string, query: string): { label: string; query:
 }
 
 const QUICK_SEARCHES = [
-  buildQuickSearch('Paritaria 2024', 'modulo:paritaria año:2024'),
+  buildQuickSearch(`Paritaria ${new Date().getFullYear()}`, `modulo:paritaria año:${new Date().getFullYear()}`),
   buildQuickSearch('Actas pendientes', 'modulo:actas pendiente'),
   buildQuickSearch('Tareas vencidas', 'modulo:tareas vencido'),
   buildQuickSearch('Teletrabajo', 'modulo:teletrabajo'),
@@ -128,6 +128,10 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
   const [query, setQuery] = useState('');
   const [isOpen, setIsOpen] = useState(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+  const triggerRef = useRef<HTMLButtonElement>(null);
+  const previousFocus = useRef<HTMLElement | null>(null);
+  const [selectedIndex, setSelectedIndex] = useState(0);
   const [moduleFilter, setModuleFilter] = useState<ModuleFilter>(ALL_MODULES_FILTER);
   const [yearFilter, setYearFilter] = useState<YearFilter>(ALL_YEARS_FILTER);
   const [onlyOpen, setOnlyOpen] = useState(false);
@@ -188,6 +192,19 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
     [moduleFilter, onlyOpen, results, yearFilter],
   );
   const groupedResults = useMemo(() => groupResults(filteredResults), [filteredResults]);
+  const visibleResults = useMemo(() => groupedResults.flatMap(group => group.modules.flatMap(module => module.results)), [groupedResults]);
+  const selectedResult = visibleResults[Math.min(selectedIndex, Math.max(0, visibleResults.length - 1))];
+  useEffect(() => { setSelectedIndex(0); }, [query, moduleFilter, yearFilter, onlyOpen]);
+  useEffect(() => {
+    if (!isOpen) return;
+    dialogRef.current?.querySelector('[data-search-selected="true"]')?.scrollIntoView?.({ block: 'nearest' });
+  }, [isOpen, selectedResult]);
+  useEffect(() => {
+    if (!isOpen) return;
+    previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
+    inputRef.current?.focus();
+    return () => { const previous = previousFocus.current; if (previous?.isConnected) previous.focus(); else triggerRef.current?.focus(); };
+  }, [isOpen]);
 
   useEffect(() => {
     const handleKeyDown = (event: KeyboardEvent) => {
@@ -195,7 +212,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
       if (isSearchShortcut) {
         event.preventDefault();
         setIsOpen(true);
-        window.setTimeout(() => inputRef.current?.focus(), 0);
+        inputRef.current?.focus();
         return;
       }
 
@@ -210,7 +227,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
 
   const openSearch = () => {
     setIsOpen(true);
-    window.setTimeout(() => inputRef.current?.focus(), 0);
+    inputRef.current?.focus();
   };
 
   const closeSearch = () => {
@@ -220,7 +237,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
   const applySearch = (nextQuery: string) => {
     setQuery(nextQuery);
     setIsOpen(true);
-    window.setTimeout(() => inputRef.current?.focus(), 0);
+    inputRef.current?.focus();
   };
 
   const rememberSearch = (rawQuery: string) => {
@@ -248,13 +265,14 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
     <div className="relative">
       <button
         type="button"
-        className="hidden min-h-9 w-full min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-[#122036] px-3.5 py-2 text-left text-[13px] text-metro-muted shadow-inner shadow-slate-950/10 transition hover:border-metro-red/35 hover:text-metro-text lg:flex"
+        ref={triggerRef}
+        className="flex min-h-9 w-fit lg:w-full min-w-0 items-center gap-2 rounded-lg border border-white/10 bg-[#122036] px-3.5 py-2 text-left text-[13px] text-metro-muted shadow-inner shadow-slate-950/10 transition hover:border-metro-red/35 hover:text-metro-text "
         onClick={openSearch}
         aria-label="Buscar en TrAcción"
       >
         <Search className="flex-none" size={15} />
-        <span className="truncate">Buscar personas, tareas, actas...</span>
-        <kbd className="ml-auto rounded-md border border-white/10 bg-slate-950/35 px-1.5 py-0.5 text-[9px] font-semibold text-metro-muted">
+        <span className="hidden truncate lg:inline">Buscar personas, tareas, actas...</span>
+        <kbd className="ml-auto hidden lg:block rounded-md border border-white/10 bg-slate-950/35 px-1.5 py-0.5 text-[9px] font-semibold text-metro-muted">
           Ctrl K
         </kbd>
       </button>
@@ -262,6 +280,17 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
       {isOpen && (
         <div className="fixed inset-0 z-50 bg-slate-950/55 px-4 py-16 backdrop-blur-sm" onMouseDown={closeSearch}>
           <div
+            ref={dialogRef}
+            role="dialog"
+            aria-modal="true"
+            aria-label="Buscar en TrAcción"
+            onKeyDown={(event) => {
+              if (event.key !== 'Tab') return;
+              const elements = Array.from(dialogRef.current?.querySelectorAll<HTMLElement>('button:not([disabled]), input:not([disabled]), [tabindex="0"]') ?? []);
+              const first = elements[0]; const last = elements[elements.length - 1];
+              if (event.shiftKey && document.activeElement === first) { event.preventDefault(); last?.focus(); }
+              else if (!event.shiftKey && document.activeElement === last) { event.preventDefault(); first?.focus(); }
+            }}
             className="mx-auto flex max-h-[78vh] w-full max-w-3xl flex-col overflow-hidden rounded-3xl border border-metro-border bg-metro-panel shadow-2xl shadow-slate-950/50"
             onMouseDown={(event) => event.stopPropagation()}
           >
@@ -270,11 +299,16 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
               <input
                 ref={inputRef}
                 value={query}
+                aria-label="Texto de búsqueda"
                 onChange={(event) => setQuery(event.target.value)}
                 onKeyDown={(event) => {
-                  if (event.key === 'Enter' && filteredResults[0]) {
+                  if (query !== debouncedQuery || visibleResults.length === 0) return;
+                  if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
-                    handleResultClick(filteredResults[0]);
+                    setSelectedIndex(index => Math.max(0, Math.min(visibleResults.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+                  } else if (event.key === 'Enter' && selectedResult) {
+                    event.preventDefault();
+                    handleResultClick(selectedResult);
                   }
                 }}
                 placeholder="Buscar por persona, tarea, origen, fecha, módulo..."
@@ -411,7 +445,8 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
                             <button
                               key={`${result.module}-${result.recordId}-${result.id}`}
                               type="button"
-                              className="w-full rounded-xl px-3 py-2 text-left transition hover:bg-white/5 focus:bg-white/5 focus:outline-none"
+                              data-search-selected={result === selectedResult}
+                              className={`w-full rounded-xl px-3 py-2 text-left transition hover:bg-white/5 focus:bg-white/5 focus:outline-none ${result === selectedResult ? 'bg-white/10 ring-1 ring-sky-400/40' : ''}`}
                               onClick={() => handleResultClick(result)}
                             >
                               <div className="flex min-w-0 items-start gap-3">
@@ -425,7 +460,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
                                     {formatResultDate(result.date)}
                                   </StatusBadge>
                                   <StatusBadge size="xs" tone="muted">
-                                    Relevancia {result.score}
+                                    {result.status || 'Sin estado'}
                                   </StatusBadge>
                                 </div>
                               </div>
@@ -440,7 +475,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
             </div>
 
             <div className="border-t border-metro-border px-4 py-2 text-[11px] text-metro-muted">
-              Enter abre el primer resultado. Puedes combinar texto libre con filtros: modulo, año, estado, codigo, persona, empleado, abierto, cerrado o vencido.
+              ↑ / ↓ seleccionan un resultado; Enter lo abre. Puedes combinar texto libre con filtros: modulo, año, estado, codigo, persona, empleado, abierto, cerrado o vencido.
             </div>
           </div>
         </div>
