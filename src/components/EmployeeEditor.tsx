@@ -1,5 +1,5 @@
 import { Building2, FileBadge2, IdCard, MapPin, Phone, UserRound } from 'lucide-react';
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { useRef, useState } from 'react';
 import {
   EMPTY_EMPLOYEE_DRAFT,
   type Employee,
@@ -97,24 +97,52 @@ function EmployeeSection({ children, description, icon, title }: { children: Rea
 }
 
 export function EmployeeEditor({ employee, mode, onDone }: { employee: Employee | null; mode: 'create' | 'edit'; onDone: () => void }) {
+  // Una identidad distinta abre una sesión de edición distinta; las recargas
+  // del mismo registro no sustituyen el borrador ni su versión de partida.
+  return <EmployeeEditorSession key={JSON.stringify([mode, employee?.empleado ?? null])} employee={employee} mode={mode} onDone={onDone} />;
+}
+
+function EmployeeEditorSession({ employee, mode, onDone }: { employee: Employee | null; mode: 'create' | 'edit'; onDone: () => void }) {
   const createEmployee = useEmployeeStore((state) => state.createWithConcurrencyCheck);
   const updateEmployee = useEmployeeStore((state) => state.updateWithConcurrencyCheck);
   const removeEmployee = useEmployeeStore((state) => state.removeWithConcurrencyCheck);
   const [draft, setDraft] = useState<EmployeeDraft>(() => toDraft(employee));
   const [saveError, setSaveError] = useState('');
 
-  useEffect(() => { setDraft(toDraft(employee)); }, [employee, mode]);
+  const [initialDraft] = useState(() => toDraft(employee));
+  const [originalVersion] = useState(() => employee ? JSON.stringify(employee) : null);
+  const [saving, setSaving] = useState(false);
+  const mutationInFlight = useRef(false);
 
   const isCreate = mode === 'create';
   const recordLock = useSharedRecordLock({ module: 'plantilla', recordId: employee?.empleado ?? null, enabled: mode === 'edit' && Boolean(employee?.empleado) });
   const isReadOnly = recordLock.isReadOnly;
-  const canSubmit = Boolean(draft.empleado.trim() && draft.nombreApellidos.trim()) && !isReadOnly;
-  const initialDraft = useMemo(() => toDraft(employee), [employee]);
+  const versionChanged = !isCreate && originalVersion !== (employee ? JSON.stringify(employee) : null);
+  const canSubmit = Boolean(draft.empleado.trim() && draft.nombreApellidos.trim()) && !isReadOnly && !saving && !versionChanged;
   const recoveryKey = buildRecoverableDraftKey('plantilla', employee?.empleado ?? '__new__');
-  const { clearDraft: clearRecoveryDraft, dialogNode: recoveryDialogNode } = useRecoverableDraft({ currentValue: draft, initialValue: initialDraft, enabled: !isReadOnly, onRecover: setDraft, storageKey: recoveryKey });
-  const { requestClose, dialogNode } = useUnsavedChanges({ currentValue: draft, initialValue: initialDraft, enabled: !isReadOnly, onDiscard: () => { clearRecoveryDraft(); onDone(); } });
+  const { clearDraft: clearRecoveryDraft, dialogNode: recoveryDialogNode } = useRecoverableDraft({ currentValue: draft, initialValue: initialDraft, enabled: !isCreate || !isReadOnly, onRecover: setDraft, storageKey: recoveryKey });
+  const { requestClose, dialogNode } = useUnsavedChanges({ currentValue: draft, initialValue: initialDraft, enabled: true, onDiscard: () => { clearRecoveryDraft(); onDone(); } });
   const formRef = useRef<HTMLFormElement>(null);
-  useEditorShortcuts({ canSave: canSubmit, onClose: () => void requestClose(), onSave: () => formRef.current?.requestSubmit() });
+  const closeEditor = () => { if (!mutationInFlight.current) void requestClose(); };
+  useEditorShortcuts({ canSave: canSubmit, onClose: closeEditor, onSave: () => formRef.current?.requestSubmit() });
+
+  const mutate = async (operation: () => Promise<{ ok: boolean; message: string }>) => {
+    if (mutationInFlight.current || isReadOnly || versionChanged) return;
+    mutationInFlight.current = true;
+    setSaving(true);
+    setSaveError('');
+    try {
+      const result = await operation();
+      if (!result.ok) { setSaveError(result.message); return; }
+      clearRecoveryDraft();
+      onDone();
+    } catch (error) {
+      setSaveError(error instanceof Error ? error.message : 'No se ha podido completar la operación.');
+    } finally {
+      mutationInFlight.current = false;
+      setSaving(false);
+    }
+  };
 
   const renderField = (field: EmployeeField) => {
     const { label, required } = fieldMeta[field];
@@ -123,14 +151,14 @@ export function EmployeeEditor({ employee, mode, onDone }: { employee: Employee 
     return (
       <label className="text-xs font-semibold text-metro-muted" key={field}>
         <span className="mb-1 block text-[11px] uppercase tracking-[0.12em] text-metro-muted">{label}{required ? <span className="ml-1 text-metro-red">*</span> : null}</span>
-        <Input className={isReadOnlyKey ? 'text-metro-muted' : undefined} onChange={(event) => setDraft((current) => ({ ...current, [field]: event.target.value }))} readOnly={isReadOnlyKey || isReadOnly} disabled={isReadOnly} required={required} value={draft[field]} />
+        <Input className={isReadOnlyKey ? 'text-metro-muted' : undefined} onChange={(event) => setDraft((current) => ({ ...current, [field]: event.target.value }))} readOnly={isReadOnlyKey || isReadOnly || saving} disabled={isReadOnly || saving} required={required} value={draft[field]} />
         {isReadOnlyKey && <span className="mt-1 block text-[11px] font-medium text-metro-muted">Clave única; no editable.</span>}
       </label>
     );
   };
 
   return (
-    <ModalShell labelledBy="employee-editor-title" maxWidthClassName="max-w-[1120px]" onClose={() => void requestClose()} panelClassName="bg-[linear-gradient(180deg,rgba(15,30,49,0.98),rgba(11,24,41,0.98))]">
+    <ModalShell labelledBy="employee-editor-title" maxWidthClassName="max-w-[1120px]" onClose={closeEditor} panelClassName="bg-[linear-gradient(180deg,rgba(15,30,49,0.98),rgba(11,24,41,0.98))]">
       <ModalHeader>
         <div className="flex min-w-0 items-center gap-4">
           <div className="grid h-14 w-14 shrink-0 place-items-center rounded-2xl border border-sky-400/20 bg-sky-500/10 text-sky-200"><UserRound size={24} /></div>
@@ -144,18 +172,13 @@ export function EmployeeEditor({ employee, mode, onDone }: { employee: Employee 
             )}
           </div>
         </div>
-        <div className="flex shrink-0 items-center gap-2"><ModalDatabaseStatus /><ModalCloseButton label="Cerrar editor" onClick={() => void requestClose()} /></div>
+        <div className="flex shrink-0 items-center gap-2"><ModalDatabaseStatus /><ModalCloseButton label="Cerrar editor" onClick={closeEditor} /></div>
       </ModalHeader>
       <div className="flex min-h-0 flex-1 flex-col px-4 pb-4 pt-3">
         {recordLock.status === 'locked' && recordLock.lockedBy && <RecordLockNotice className="mb-3" lockedBy={recordLock.lockedBy} />}
         <form ref={formRef} className="flex min-h-0 flex-1 flex-col gap-4" onSubmit={(event) => {
           event.preventDefault(); if (!canSubmit) return;
-          void (async () => {
-            setSaveError('');
-            const result = isCreate ? await createEmployee(draft) : employee ? await updateEmployee(employee.empleado, draft, JSON.stringify(employee)) : { ok: false, message: 'No se ha encontrado la persona seleccionada.' };
-            if (!result.ok) { setSaveError(result.message); return; }
-            clearRecoveryDraft(); onDone();
-          })();
+          void mutate(() => isCreate ? createEmployee(draft) : employee && originalVersion !== null ? updateEmployee(employee.empleado, draft, originalVersion) : Promise.resolve({ ok: false, message: 'No se ha encontrado la persona seleccionada.' }));
         }}>
           <div className="min-h-0 space-y-4 overflow-y-auto pr-1">
             <EmployeeSection description="Datos principales del empleado en la organización." icon={<IdCard size={20} />} title="Identificación"><div className="grid gap-4 md:grid-cols-2">{identificationFields.map(renderField)}</div></EmployeeSection>
@@ -172,12 +195,13 @@ export function EmployeeEditor({ employee, mode, onDone }: { employee: Employee 
             )}
           </div>
           <div className="border-t border-metro-border/80 pt-4">
+            {versionChanged && <p role="alert" className="mb-3 text-sm text-metro-red">El registro ha cambiado desde que abriste el editor. Se conservan tus cambios; cierra y vuelve a abrir antes de guardar o eliminar.</p>}
             {saveError && <p className="mb-3 w-full rounded-lg border border-metro-red/40 bg-metro-red/10 px-3 py-2 text-xs font-semibold text-metro-red">{saveError}</p>}
             <div className="flex flex-wrap items-center gap-2">
-              {!isCreate && employee && <ActionButton disabled={isReadOnly} iconOnly={false} onClick={() => { void (async () => { setSaveError(''); const result = await removeEmployee(employee.empleado, JSON.stringify(employee)); if (!result.ok) { setSaveError(result.message); return; } clearRecoveryDraft(); onDone(); })(); }} variant="delete">Eliminar</ActionButton>}
+              {!isCreate && employee && <ActionButton disabled={isReadOnly || saving || versionChanged} iconOnly={false} onClick={() => { if (originalVersion !== null) void mutate(() => removeEmployee(employee.empleado, originalVersion)); }} variant="delete">Eliminar</ActionButton>}
               <InlineSaveFeedback />
               <div className="flex-1" />
-              <ActionButton iconOnly={false} onClick={() => void requestClose()} variant="secondary">Cancelar <kbd className="ml-1 text-[10px] opacity-70">Esc</kbd></ActionButton>
+              <ActionButton iconOnly={false} onClick={closeEditor} disabled={saving} variant="secondary">Cancelar <kbd className="ml-1 text-[10px] opacity-70">Esc</kbd></ActionButton>
               <ActionButton disabled={!canSubmit} iconOnly={false} type="submit" variant="save">Guardar <kbd className="ml-1 text-[10px] opacity-70">Ctrl S</kbd></ActionButton>
             </div>
           </div>
