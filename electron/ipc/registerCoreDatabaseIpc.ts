@@ -179,7 +179,7 @@ export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.
     if (updateRequestPending) return { ok: false, message: 'Ya hay una actualización en preparación.' };
     updateRequestPending = true;
     let prepared = false;
-    let frozenWindow: BrowserWindow | null = null;
+    const freezeState: { window: BrowserWindow | null } = { window: null };
     try {
       // Verificar también el editor de la instancia que inicia la actualización.
       // No preparar un .cmd que pueda reemplazar el EXE si aquí hay cambios pendientes.
@@ -203,7 +203,7 @@ export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.
         if (initiatingWindow.isDestroyed() || initiatingWindow.webContents.isDestroyed()) return false;
         try {
           initiatingWindow.setEnabled(false);
-          frozenWindow = initiatingWindow;
+          freezeState.window = initiatingWindow;
           return (await initiatingWindow.webContents.executeJavaScript(
             'window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false', true,
           )) === true;
@@ -221,6 +221,7 @@ export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.
     } finally {
       if (!prepared) {
         updateRequestPending = false;
+        const frozenWindow = freezeState.window;
         if (frozenWindow && !frozenWindow.isDestroyed()) frozenWindow.setEnabled(true);
       }
     }
