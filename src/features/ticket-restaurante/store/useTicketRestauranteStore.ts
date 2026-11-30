@@ -238,9 +238,6 @@ function updatePersonSqliteUpdatedAtMap(people: readonly TicketPerson[]): void {
   personSqliteUpdatedAt = new Map(people.map((person) => [person.empleado, person.updatedAt]));
 }
 
-function updateAbsenceSqliteUpdatedAtMap(absences: readonly TicketRestaurantAbsence[]): void {
-  absenceSqliteUpdatedAt = new Map(absences.map((absence) => [absence.id, absence.updatedAt]));
-}
 
 function updateManutencionSqliteUpdatedAtMap(manutenciones: readonly TicketManutencion[]): void {
   manutencionSqliteUpdatedAt = new Map(manutenciones.map((row) => [row.id, row.updatedAt]));
@@ -993,6 +990,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
     });
 
     if (conflictingDays.size) return { ok: false, message: 'El mismo día de gasto ya está imputado en otro mes: ' + [...conflictingDays].join(', ') };
+    if (!newRows.length) return { ok: true };
     const manutenciones = [...result, ...newRows];
 
     if (hasTicketRestauranteManutencionesSqliteRepository()) {
