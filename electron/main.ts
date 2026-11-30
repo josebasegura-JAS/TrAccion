@@ -98,9 +98,13 @@ async function rendererAllowsAppClose(mainWindow: BrowserWindow): Promise<boolea
   if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isCrashed()) return true;
   try {
     const approved: unknown = await mainWindow.webContents.executeJavaScript(
-      'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : true',
+      'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : null',
       true,
     );
+    if (approved === null) {
+      const answer = await dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Cerrar TrAcción', message: 'No se puede comprobar si hay cambios sin guardar. ¿Desea cerrar de todos modos?', buttons: ['Cancelar', 'Cerrar'], defaultId: 0, cancelId: 0 });
+      return answer.response === 1;
+    }
     return approved === true;
   } catch (error) {
     console.warn('No se ha podido consultar el estado de cambios sin guardar antes del cierre.', error);
