@@ -52,6 +52,25 @@ describe('SQLite engine transport', () => {
     await expect(client.call('read')).rejects.toThrow('exited');
   });
 
+  it('releases only the correlated late health response, never resends the original request', async () => {
+    vi.useFakeTimers();
+    const fake = fakeTransport();
+    const late = vi.fn();
+    const client = createEngineClient(fake.transport, late);
+    const failure = expect(client.call('checkSqliteHealth', [], 100)).rejects.toThrow('no confirmado');
+    await vi.advanceTimersByTimeAsync(100);
+    await failure;
+    fake.send({ kind: 'engine:result', id: 2, value: true });
+    expect(client.getState()).toBe('uncertain');
+    fake.send({ kind: 'engine:result', id: 1, value: true });
+    expect(client.getState()).toBe('idle');
+    expect(late).toHaveBeenCalledWith('checkSqliteHealth', { kind: 'engine:result', id: 1, value: true });
+    expect(fake.postMessage).toHaveBeenCalledTimes(1);
+    const next = client.call('checkSqliteHealth');
+    fake.send({ kind: 'engine:result', id: 2, value: true });
+    await expect(next).resolves.toBe(true);
+  });
+
   it('rejects a pending call on process exit and cancels its timer', async () => {
     vi.useFakeTimers();
     const fake = fakeTransport();
