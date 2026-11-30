@@ -1,3 +1,4 @@
+import { createTicketId } from './ticketIds';
 import {
   TICKET_RESTAURANT_MIN_ABSENCE_DATE,
   buildTicketRestaurantAbsence,
@@ -324,7 +325,7 @@ export function saveTicketRestaurantAbsencePreviewRows(
           afectaTicket: row.afectaTicket,
         },
         now,
-        `ticket-absence-${row.empleado}-${row.desde}-${row.hasta}-${result.length + 1}`,
+        createTicketId(),
       ),
     );
   });
