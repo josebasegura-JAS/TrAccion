@@ -25,6 +25,7 @@ const mocks = vi.hoisted(() => ({
   checkUpdate: vi.fn(),
   updatesDirectory: vi.fn(async () => 'test-updates'),
   quit: vi.fn(),
+  preferences: vi.fn(async () => ({ enabled: true })),
 }));
 vi.mock('electron', () => ({
   app: { getVersion: () => 'test', quit: mocks.quit },
@@ -38,6 +39,16 @@ vi.mock('../appUpdate.js', () => ({ applyAppUpdate: mocks.applyUpdate, checkForA
 vi.mock('../sqlitePersistence.js', () => ({
   getSqliteStatus: () => mocks.status,
   getUpdatesDirectory: mocks.updatesDirectory,
+  getSecondaryBackupDirectory: mocks.preferences,
+  setSecondaryBackupDirectory: mocks.preferences,
+  clearSecondaryBackupDirectory: mocks.preferences,
+  setUpdatesDirectory: mocks.preferences,
+  clearUpdatesDirectory: mocks.preferences,
+  getDailyLocalBackupSettings: mocks.preferences,
+  setDailyLocalBackupEnabled: mocks.preferences,
+  setDailyLocalBackupRetentionDays: mocks.preferences,
+  setDailyLocalBackupDirectory: mocks.preferences,
+  clearDailyLocalBackupDirectory: mocks.preferences,
   savePersistedRecordIfUnchanged: mocks.write,
   savePersistedRecordsIfUnchanged: mocks.batch,
   getPersistedRecordSnapshot: mocks.read,
@@ -268,5 +279,27 @@ describe('IPC: regresiones de seguridad del actualizador', () => {
     finish(false);
     expect(await first).toMatchObject({ ok: false });
     expect(mocks.applyUpdate).not.toHaveBeenCalled();
+  });
+});
+
+ describe('G1: barrera de configuración SQLite', () => {
+  it.each(['database:get-secondary-backup-directory', 'app-update:get-updates-directory', 'database:get-daily-local-backup-settings', 'database:clear-secondary-backup-directory', 'app-update:clear-updates-directory', 'database:clear-daily-local-backup-directory', 'database:set-daily-local-backup-enabled', 'database:set-daily-local-backup-retention-days'])('encola %s', async channel => {
+    await invoke(channel, { enabled: true, retentionDays: 7 });
+    expect(mocks.enqueue).toHaveBeenCalledWith(channel, expect.any(Function));
+  });
+  it.each(['database:set-secondary-backup-directory', 'app-update:set-updates-directory', 'database:set-daily-local-backup-directory'])('encola %s después del diálogo', async channel => {
+    mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['test-directory'] });
+    await invoke(channel);
+    expect(mocks.enqueue).toHaveBeenCalledWith(channel, expect.any(Function));
+    expect(mocks.preferences).toHaveBeenCalledWith('test-directory');
+  });
+  it('también encola una restauración sin payload', () => {
+    invoke('database:restore-local-backup', null);
+    expect(mocks.enqueue).toHaveBeenCalledWith('database:restore-local-backup', expect.any(Function));
+    expect(mocks.restore).toHaveBeenCalledWith('');
+  });
+  it('mantiene accesible el estado síncrono durante un drenaje', () => {
+    expect(invoke('database:status')).toEqual(mocks.status);
+    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });
