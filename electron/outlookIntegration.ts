@@ -1,6 +1,7 @@
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
+import { existsSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 import path from 'node:path';
 
@@ -352,7 +353,10 @@ async function runOutlookPowerShell(payload: OutlookDraftPayload): Promise<void>
 async function runOutlookVbs(payload: OutlookDraftPayload): Promise<void> {
   await withOutlookDraftTempFiles(payload, 'vbs', buildOutlookDraftVbs, async (scriptPath) => {
     await new Promise<void>((resolve, reject) => {
-      const child = spawn('cscript.exe', ['//NoLogo', scriptPath], { windowsHide: true });
+      const root = process.env.SystemRoot || 'C:\\Windows';
+      const wow64 = path.join(root, 'SysWOW64', 'cscript.exe');
+      const cscript = existsSync(wow64) ? wow64 : path.join(root, 'System32', 'cscript.exe');
+      const child = spawn(cscript, ['//NoLogo', scriptPath], { windowsHide: true });
       const timer = setTimeout(() => {
         try { child.kill(); } catch { /* no terminar Outlook */ }
         reject(new Error('Outlook no respondió al crear el borrador mediante VBS. Comprueba Outlook antes de repetir.'));
