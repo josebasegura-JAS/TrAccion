@@ -1,9 +1,5 @@
 name: Benchmark Electron workers
 on:
-  pull_request:
-    branches: [refactor/sqlite-engine-isolation]
-    paths:
-      - '.github/workflows/benchmark-electron-workers.yml'
   workflow_dispatch:
 
 permissions:
@@ -11,6 +7,7 @@ permissions:
 
 jobs:
   benchmark:
+    if: github.ref_name == 'refactor/sqlite-engine-isolation'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
@@ -83,6 +80,9 @@ jobs:
           # pero la referencia serial debe seguir pasando siempre.
           $baseline = $results | Where-Object { $_.workers -eq 1 }
           if ($baseline.exitCode -ne 0 -or $baseline.expected -ne 12 -or $baseline.unexpected -ne 0 -or $baseline.flaky -ne 0 -or $baseline.skipped -ne 0) { throw 'Falló la referencia serial' }
+          # GitHub PowerShell añade una salida basada en LASTEXITCODE; una
+          # variante experimental rechazada no debe contaminar la referencia.
+          exit 0
       - uses: actions/upload-artifact@v4
         if: always()
         with:
