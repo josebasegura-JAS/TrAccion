@@ -93,6 +93,8 @@ describe('T6A: persistencia de solicitudes de Teletrabajo', () => {
     expect(mocks.save).toHaveBeenCalledWith(expect.objectContaining({
       id: original.id, estado: 'aprobada', modalidadTramitacion: 'extraordinaria', createdAt: stamp,
     }), stamp);
+    expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'status_changed' }));
+    expect(mocks.save.mock.invocationCallOrder[0]).toBeLessThan(mocks.audit.mock.invocationCallOrder[0]);
     expect(state().solicitudes[0].estado).toBe('aprobada');
     expect(state().selectedSolicitudId).toBe(original.id);
   });
@@ -115,6 +117,7 @@ describe('T6A: persistencia de solicitudes de Teletrabajo', () => {
     expect(await state().updateWithConcurrencyCheck(original.id, { ...draft, estado: 'aprobada' }, stamp)).toEqual({ ok: false, message: 'timeout' });
     expect(state().solicitudes).toEqual([original]);
     expect(mocks.clear).toHaveBeenCalledTimes(1);
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 
   it('elimina una solicitud extraordinaria solo después de confirmación y actualiza selección', async () => {
@@ -151,5 +154,10 @@ describe('T6A: persistencia de solicitudes de Teletrabajo', () => {
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.remove).not.toHaveBeenCalled();
     expect(state().solicitudes).toEqual([original]);
+  });
+  it('F2 does not audit a rejected edit', async () => {
+    mocks.save.mockResolvedValue({ ok: false, message: 'conflicto' });
+    expect(await state().updateWithConcurrencyCheck(original.id, { ...draft, estado: 'aprobada' }, stamp)).toMatchObject({ ok: false });
+    expect(mocks.audit).not.toHaveBeenCalled();
   });
 });
