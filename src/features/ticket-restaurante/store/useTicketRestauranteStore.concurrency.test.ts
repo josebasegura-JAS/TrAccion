@@ -847,3 +847,19 @@ describe('G5 expense identity', () => {
     expect(useTicketRestauranteStore.getState().manutenciones.filter(row => !row.deletedAt)[0].id).not.toBe(first.id);
   });
 });
+
+it('G6 rejects duplicate expenses already committed by another user despite stale state', async () => {
+  const draft = { empleado: '00012', nombreApellidos: 'Ana García', fechaGasto: '2026-06-01', origen: 'Manual' as const, afectaTicket: true, imputacionYear: 2026, imputacionMonth: 6 };
+  const time = '2026-06-01T10:00:00.000Z';
+  const existing = { ...draft, id: 'remote', createdAt: time, updatedAt: time, deletedAt: null };
+  const save = vi.fn();
+  Object.defineProperty(window, 'traccion', { configurable: true, value: {
+    loadTicketRestauranteManutencionRecords: vi.fn(async () => ({ status: { ready: true, phase: 'active' }, records: [{ id: existing.id, value: JSON.stringify(existing), createdAt: time, updatedAt: time, deletedAt: null }] })),
+    saveTicketRestauranteManutencionRecordIfUnchanged: vi.fn(),
+    saveTicketRestauranteManutencionRecordsIfUnchanged: save,
+  } });
+  useTicketRestauranteStore.setState({ manutenciones: [] });
+  const result = await useTicketRestauranteStore.getState().saveManutenciones([{ ...draft, empleado: '12', imputacionMonth: 7 }]);
+  expect(result.ok).toBe(false);
+  expect(save).not.toHaveBeenCalled();
+});
