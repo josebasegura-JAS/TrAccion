@@ -63,7 +63,7 @@ jobs:
               passed = $report.numPassedTests
               failed = $report.numFailedTests
               pending = $report.numPendingTests
-              suites = $report.numTotalTestSuites
+              suites = @($report.testResults).Count
               lines = $coverage.lines.pct
               functions = $coverage.functions.pct
               branches = $coverage.branches.pct
@@ -71,8 +71,14 @@ jobs:
             }
             $results += [pscustomobject]$result
             ConvertTo-Json -InputObject @($results) -Depth 4 | Set-Content (Join-Path $root 'results.json')
-            if ($report.numTotalTests -ne 2244 -or $report.numPassedTests -ne 2244 -or $report.numFailedTests -ne 0 -or $report.numPendingTests -ne 0 -or $report.numTotalTestSuites -ne 332) {
-              throw "La suite no coincide con la referencia T11B.3"
+            # numTotalTestSuites puede contar bloques describe, no archivos.
+            # El reporter JSON expone un testResults por archivo.
+            $files = @($report.testResults)
+            $cases = @($files | ForEach-Object { $_.assertionResults })
+            $notPassed = @($cases | Where-Object { $_.status -ne 'passed' })
+            Write-Host ("Resultado workers={0}: archivos={1}, casos={2}, no superados={3}, numTotalTestSuites={4}" -f $count, $files.Count, $cases.Count, $notPassed.Count, $report.numTotalTestSuites)
+            if ($report.numTotalTests -ne 2244 -or $report.numPassedTests -ne 2244 -or $report.numFailedTests -ne 0 -or $report.numPendingTests -ne 0 -or $files.Count -ne 332 -or $cases.Count -ne 2244 -or $notPassed.Count -ne 0 -or $report.success -ne $true) {
+              throw "La suite no coincide con la referencia T11B.3: archivos=$($files.Count), casos=$($cases.Count), no superados=$($notPassed.Count)"
             }
           }
           $results | Format-Table -AutoSize | Out-String | Write-Host
