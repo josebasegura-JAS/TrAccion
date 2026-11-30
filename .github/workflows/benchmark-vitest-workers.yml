@@ -1,9 +1,5 @@
 name: Benchmark Vitest workers
 on:
-  pull_request:
-    branches: [refactor/sqlite-engine-isolation]
-    paths:
-      - '.github/workflows/benchmark-vitest-workers.yml'
   workflow_dispatch:
 
 permissions:
@@ -11,7 +7,7 @@ permissions:
 
 jobs:
   benchmark:
-    if: github.event_name == 'pull_request' || github.ref_name == 'refactor/sqlite-engine-isolation'
+    if: github.ref_name == 'refactor/sqlite-engine-isolation'
     runs-on: windows-latest
     timeout-minutes: 30
     strategy:
