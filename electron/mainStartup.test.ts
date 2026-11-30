@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
     focus = vi.fn();
     webContents = {
       on: vi.fn(), once: vi.fn(), executeJavaScript: vi.fn(async () => true),
-      setWindowOpenHandler: vi.fn(), send: vi.fn(), isDestroyed: () => false,
+      setWindowOpenHandler: vi.fn(), send: vi.fn(), isDestroyed: () => false, isCrashed: () => false,
       session: { on: mocks.sessionOn, removeListener: mocks.sessionRemove },
     };
     constructor(public options: { title: string; show: boolean }) { mocks.windows.push(this); }
@@ -299,5 +299,12 @@ describe('arranque del proceso principal', () => {
   ])('identifica el entorno en el título ($flags)', async ({ flags, expected }) => {
     await boot(...flags);
     expect(mainWindow().options.title).toBe(expected);
+  });
+  it('reports a renderer crash in production as well as tests', async () => {
+    await boot();
+    const handler = mainWindow().webContents.on.mock.calls.find(call => call[0] === 'render-process-gone')?.[1];
+    expect(handler).toBeTypeOf('function');
+    handler({}, { reason: 'crashed' });
+    expect(mocks.showErrorBox).toHaveBeenCalledWith(expect.stringContaining('Error de interfaz'), expect.stringContaining('crashed'));
   });
 });

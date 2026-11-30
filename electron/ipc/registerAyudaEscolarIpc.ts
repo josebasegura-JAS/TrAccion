@@ -1,3 +1,4 @@
+import { matchesConfiguredPath, readSharedPathSettings, schoolHelpDirectory } from './configuredPathPolicy.js';
 import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 import { resolveTestOutputDirectory } from '../persistence/testOutputPaths.js';
 import { getSqliteStatus } from '../sqlitePersistenceFacade.js';
@@ -54,13 +55,18 @@ async function runPowerShellJson(script: string, args: string[]): Promise<unknow
     const output = await new Promise<string>((resolve, reject) => {
       const child = spawn('powershell.exe', [
         '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, ...args,
-      ]);
+      ], { windowsHide: true });
       let stdout = '';
       let stderr = '';
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
       child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); });
-      child.on('error', reject);
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch { /* no terminar Outlook */ }
+        reject(new Error('Outlook no respondió en 60 segundos. Comprueba si hay documentos parcialmente archivados antes de repetir.'));
+      }, 60_000);
+      child.on('error', error => { clearTimeout(timer); reject(error); });
       child.on('close', (code) => {
+        clearTimeout(timer);
         if (code === 0) resolve(stdout.trim());
         else reject(new Error(stderr.trim() || stdout.trim() || `PowerShell terminó con código ${code ?? 'desconocido'}.`));
       });
@@ -208,10 +214,10 @@ async function archiveSchoolHelpMessage(payload: SchoolHelpArchivePayload): Prom
   if (!payload || typeof payload.fileName !== 'string' || !isArrayBufferLike(payload.buffer) || typeof payload.basePath !== 'string' || typeof payload.employeeName !== 'string') {
     return { ok: false, message: 'Datos de archivado no válidos.' };
   }
-  const basePath = payload.basePath.trim();
-  if (!basePath) return { ok: false, message: 'Configura primero la carpeta de Ayuda escolar.' };
   const employeeName = sanitizeFileStem(payload.employeeName);
   try {
+    const basePath = schoolHelpDirectory(await readSharedPathSettings());
+    if (!matchesConfiguredPath(payload.basePath, [basePath])) throw new Error('La carpeta no coincide con la configuración compartida de Ayuda escolar. Guarda primero la ruta en Ajustes.');
     const raw = await withTemporaryMsg(payload.fileName, payload.buffer, (msgPath) => runPowerShellJson(SCHOOL_HELP_ARCHIVE_SCRIPT, [msgPath, basePath, employeeName]));
     const list = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
     const files = list.map((item) => {

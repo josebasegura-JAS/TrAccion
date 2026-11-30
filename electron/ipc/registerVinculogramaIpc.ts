@@ -1,3 +1,4 @@
+import { assertConfiguredTemplate } from './configuredPathPolicy.js';
 /**
  * Módulo Vinculograma, incluyendo selección/lectura de su plantilla Word.
  * Extraído de main.ts como parte de la división de registerIpcHandlers()
@@ -47,6 +48,7 @@ export function registerVinculogramaIpc(): void {
   });
   ipcMain.handle('vinculograma:read-template', async (_event, filePath: string) => {
     assertDocxPath(filePath);
+    await assertConfiguredTemplate(filePath, ["rutaPlantillaVinculograma"]);
     const fileBuffer = await readFile(filePath);
     return fileBuffer.buffer.slice(
       fileBuffer.byteOffset,

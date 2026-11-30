@@ -68,7 +68,7 @@ function normalizeRecordLockPayload(payload: unknown): { module: string; recordI
   return { module: moduleName, recordId };
 }
 
-export function registerCoreDatabaseIpc(): void {
+export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.quit()): void {
   ipcMain.handle('app:get-windows-user', () => {
     try {
       return userInfo().username || 'Usuario local';
@@ -188,11 +188,11 @@ export function registerCoreDatabaseIpc(): void {
       }
       try {
         const approved: unknown = await initiatingWindow.webContents.executeJavaScript(
-          'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : false',
+          'window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false',
           true,
         );
         if (approved !== true) {
-          return { ok: false, message: 'Actualización cancelada para conservar los cambios sin guardar.' };
+          return { ok: false, message: 'Guarda o descarta los cambios sin guardar antes de actualizar.' };
         }
       } catch {
         return { ok: false, message: 'No se ha podido verificar el estado de edición. La actualización no continuará.' };
@@ -212,7 +212,7 @@ export function registerCoreDatabaseIpc(): void {
         // de SQLite incluida vía el listener de before-quit ya existente); el
         // .bat lanzado por applyAppUpdate espera a que este proceso muera de
         // verdad antes de sustituir el .exe y relanzar.
-        setImmediate(() => app.quit());
+        setImmediate(quitAfterUpdate);
       }
       return result;
     } finally {

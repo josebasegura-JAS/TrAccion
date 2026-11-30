@@ -25,7 +25,9 @@ export function startIsolatedTestEngine(userData: string, onStatus?: (status: Da
     onMessage: (listener) => { child.on('message', listener); },
     onExit: (listener) => { child.on('exit', listener); },
   });
-  child.on('message', (message: unknown) => {
+  let startupExpired = false;
+  const onNotification = (message: unknown) => {
+    if (startupExpired) return;
     if (!message || typeof message !== 'object' || !('kind' in message)) return;
     if (message.kind === 'engine:status' && 'status' in message) {
       onStatus?.(message.status as DatabaseStatus);
@@ -38,19 +40,35 @@ export function startIsolatedTestEngine(userData: string, onStatus?: (status: Da
     }
     if (message.kind === 'engine:metrics' && 'samples' in message) ingestMultiuserMetricSamples(message.samples);
     if (message.kind === 'engine:connectivity' && 'payload' in message) onConnectivity?.(message.payload as DatabaseConnectivityIssuePayload);
-  });
+  };
+  child.on('message', onNotification);
   const ready = new Promise<void>((resolve, reject) => {
-    const timer = setTimeout(() => reject(new Error('El motor no confirmó su arranque.')), 15_000);
-    child.on('message', (message: unknown) => {
+    const onReady = (message: unknown) => {
       if (message && typeof message === 'object' && 'kind' in message && message.kind === 'engine:ready') {
-        clearTimeout(timer);
+        cleanup();
         resolve();
       }
-    });
-    child.once('exit', () => {
-      clearTimeout(timer);
+    };
+    const onEarlyExit = () => {
+      cleanup();
       reject(new Error('El motor salió antes de confirmar su arranque.'));
-    });
+    };
+    const cleanup = () => {
+      clearTimeout(timer);
+      child.removeListener('message', onReady);
+      child.removeListener('exit', onEarlyExit);
+    };
+    const timer = setTimeout(() => {
+      startupExpired = true;
+      cleanup();
+      child.removeListener('message', onNotification);
+      // No se ha enviado ninguna petición SQLite antes de ready.
+      // No considerar terminado el propietario hasta recibir exit.
+      try { child.kill(); } catch (error) { console.warn('No se pudo terminar el motor sin ready.', error); }
+      reject(new Error('El motor no confirmó su arranque.'));
+    }, 15_000);
+    child.on('message', onReady);
+    child.once('exit', onEarlyExit);
   });
   // Sin recreación automática: el llamante debe conservar esta instancia
   // incluso cuando una petición expira.
