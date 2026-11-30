@@ -185,6 +185,8 @@ export function App() {
   useEffect(() => { setActiveSyncView(activeView); }, [activeView]);
   const navigationStartedAtRef = useRef<{ view: AppView; startedAt: number } | null>(null);
   const navigationInFlight = useRef(false);
+  const activeViewRef = useRef<AppView>('dashboard');
+  const pendingNavigationRef = useRef<{ view: AppView; target: NavigationTarget | null } | null>(null);
   const [openingView, setOpeningView] = useState<AppView | null>(null);
   const [navigationTarget, setNavigationTarget] = useState<NavigationTarget | null>(null);
 
@@ -227,21 +229,26 @@ export function App() {
   }, [confirm]);
 
   const changeActiveView = async (view: AppView, target: NavigationTarget | null = null): Promise<void> => {
-    if (navigationInFlight.current) return;
+    if (navigationInFlight.current) {
+      pendingNavigationRef.current = { view, target };
+      return;
+    }
+    const previousView = activeViewRef.current;
     const nextView = resolveActiveViewForNavigation(view);
-    if (nextView === activeView) { setNavigationTarget(target); return; }
+    if (nextView === previousView) { setNavigationTarget(target); return; }
     navigationInFlight.current = true;
     try {
       if (hasDirtyEditors()) {
         const shouldLeave = await confirm('Hay cambios sin guardar en el formulario abierto. Si cambia de módulo ahora, el borrador se conservará para poder recuperarlo. ¿Desea continuar?', { title: 'Cambios sin guardar', confirmLabel: 'Cambiar de módulo', cancelLabel: 'Seguir editando' });
-        if (!shouldLeave) return;
+        if (!shouldLeave) { pendingNavigationRef.current = null; return; }
       }
       setOpeningView(nextView);
       setActiveSyncView(nextView);
       try {
         await flushPendingModuleChangesBeforeNavigation(nextView);
       } catch (error) {
-        setActiveSyncView(activeView);
+        pendingNavigationRef.current = null;
+        setActiveSyncView(previousView);
         setOpeningView(null);
         console.warn('No se ha podido actualizar el módulo antes de abrirlo.', error);
         await confirm(
@@ -252,10 +259,14 @@ export function App() {
       }
       navigationStartedAtRef.current = { view: nextView, startedAt: performance.now() };
       setNavigationTarget(target);
+      activeViewRef.current = nextView;
       setActiveView(nextView);
     } finally {
       navigationInFlight.current = false;
       setOpeningView(null);
+      const pending = pendingNavigationRef.current;
+      pendingNavigationRef.current = null;
+      if (pending) void changeActiveView(pending.view, pending.target);
     }
   };
 
