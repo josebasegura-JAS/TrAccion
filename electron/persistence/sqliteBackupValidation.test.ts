@@ -4,7 +4,8 @@ import path from 'node:path';
 import Database from 'better-sqlite3';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 import { inspectAndEnsureDatabaseIdentity } from './databaseIdentity.js';
-import { applyMigrations, CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { createMigratedTestFixture } from './testFixtures.js';
 import { validateSqliteBackupForRestore } from './sqliteBackupValidation.js';
 
 const tempDirectories: string[] = [];
@@ -15,12 +16,7 @@ let templateDatabasePath: string;
 beforeAll(() => {
   templateDirectory = mkdtempSync(path.join(tmpdir(), 'traccion-backup-template-'));
   templateDatabasePath = path.join(templateDirectory, 'schema.sqlite');
-  const db = new Database(templateDatabasePath);
-  try {
-    applyMigrations(db);
-  } finally {
-    db.close();
-  }
+  createMigratedTestFixture(templateDatabasePath);
 });
 
 afterAll(() => {

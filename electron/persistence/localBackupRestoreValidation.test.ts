@@ -2,8 +2,8 @@ import { mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'nod
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import Database, { type Database as SqliteDatabase } from 'better-sqlite3';
-import { applyMigrations } from './schemaMigrations.js';
+import type { Database as SqliteDatabase } from 'better-sqlite3';
+import { createMigratedTestFixture } from './testFixtures.js';
 import { inspectAndEnsureDatabaseIdentity } from './databaseIdentity.js';
 
 const testPaths = vi.hoisted(() => ({ userData: '', sharedDirectory: '' }));
@@ -125,8 +125,7 @@ describe('localBackupService - validación previa de restauración SQLite', () =
     const backupDirectory = getLocalBackupDirectory();
     mkdirSync(backupDirectory, { recursive: true });
     const backupPath = path.join(backupDirectory, LOCAL_BACKUP_DATABASE_FILE_NAME);
-    const db = new Database(backupPath);
-    try { applyMigrations(db); } finally { db.close(); }
+    createMigratedTestFixture(backupPath);
     inspectAndEnsureDatabaseIdentity(backupPath, { allowLegacyBootstrap: true });
     const operation = vi.fn(async () => { throw new Error('No debe tocarse la base activa'); });
     const dependencies = {
