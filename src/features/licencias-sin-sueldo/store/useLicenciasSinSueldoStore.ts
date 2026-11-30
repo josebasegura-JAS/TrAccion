@@ -308,12 +308,13 @@ export const useLicenciasSinSueldoStore = create<LicenciasSinSueldoState>((set, 
             };
           }
 
-          registerLicenciaUpdateAudit(currentRecord, draft);
           const record = buildLicenciaSinSueldoRecord(draft, nowIso(), id, currentRecord);
           const result = await saveLicenciaSinSueldoToSqlite(record, currentSqliteRecord.updatedAt);
           if (!result?.ok) {
             return { ok: false, message: result?.message ?? 'No se ha podido guardar la solicitud.' };
           }
+
+          registerLicenciaUpdateAudit(currentRecord, record);
 
           // Igual que en createWithConcurrencyCheck: construimos la lista a
           // partir de lo leído justo antes de guardar, sin releer después,
@@ -334,6 +335,7 @@ export const useLicenciasSinSueldoStore = create<LicenciasSinSueldoState>((set, 
     }
 
     try {
+      let previousRecord: LicenciaSinSueldoRecord | undefined;
       const result = await saveSharedArrayRecord<LicenciaSinSueldoRecord>({
         storageKey: LICENCIA_SIN_SUELDO_STORAGE_KEY,
         recordId: id,
@@ -342,12 +344,13 @@ export const useLicenciasSinSueldoStore = create<LicenciasSinSueldoState>((set, 
         getRecordId: (record) => record.id,
         getRecordUpdatedAt: (record) => record.updatedAt,
         updateRecord: (latestRecord) => {
-          registerLicenciaUpdateAudit(latestRecord, draft);
+          previousRecord = latestRecord;
           return buildLicenciaSinSueldoRecord(draft, nowIso(), id, latestRecord);
         },
         missingMessage: 'La solicitud ya no existe en la base compartida. Recarga antes de continuar.',
         conflictMessage: 'Esta solicitud ha sido modificada por otro usuario. Cierra y vuelve a abrir el detalle para no sobrescribir cambios.',
       });
+      if (previousRecord) registerLicenciaUpdateAudit(previousRecord, result.updatedRecord);
       set({ records: result.records });
       const backupMessage = await syncLicenciasExcelBackup(result.records);
       return { ok: true, message: appendBackupMessage('Solicitud guardada.', backupMessage) };

@@ -57,6 +57,8 @@ describe('T6B: persistencia de Licencias sin sueldo', () => {
     expect(await state().updateWithConcurrencyCheck('a', { ...draft, observaciones: ' Revisado ' }, stamp)).toMatchObject({ ok: true });
     expect(m.save).toHaveBeenCalledWith(expect.objectContaining({ id: 'a', createdAt: stamp, observaciones: 'Revisado' }), stamp);
     expect(state().records[0].observaciones).toBe('Revisado');
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'updated' }));
+    expect(m.save.mock.invocationCallOrder[0]).toBeLessThan(m.audit.mock.invocationCallOrder[0]);
   });
   it.each(['update', 'remove'])('rechaza %s con versión obsoleta sin escribir', async op => {
     const result = op === 'update' ? await state().updateWithConcurrencyCheck('a', draft, 'old') : await state().removeWithConcurrencyCheck('a', 'old');
@@ -78,5 +80,32 @@ describe('T6B: persistencia de Licencias sin sueldo', () => {
     expect(state().records).toEqual([record]);
     expect(m.cache).not.toHaveBeenCalled();
     expect(m.backup).not.toHaveBeenCalled();
+  });
+  it.each(['rejected', 'timeout'])('F2 does not audit an unconfirmed edit: %s', async kind => {
+    if (kind === 'timeout') m.save.mockRejectedValue(new Error('timeout'));
+    else m.save.mockResolvedValue({ ok: false, message: 'conflicto' });
+    expect(await state().updateWithConcurrencyCheck('a', { ...draft, observaciones: 'Cambio' }, stamp)).toMatchObject({ ok: false });
+    expect(m.audit).not.toHaveBeenCalled();
+    expect(state().records).toEqual([record]);
+  });
+  it('F2 fallback does not audit before commit or after rejection', async () => {
+    m.available.mockReturnValue(false);
+    m.fallbackUpdate.mockImplementation(async options => {
+      options.updateRecord(record);
+      expect(m.audit).not.toHaveBeenCalled();
+      throw new Error('conflicto');
+    });
+    expect(await state().updateWithConcurrencyCheck('a', { ...draft, observaciones: 'Cambio' }, stamp)).toMatchObject({ ok: false });
+    expect(m.audit).not.toHaveBeenCalled();
+  });
+  it('F2 fallback audits the confirmed normalized record', async () => {
+    m.available.mockReturnValue(false);
+    m.fallbackUpdate.mockImplementation(async options => {
+      const updatedRecord = options.updateRecord(record);
+      expect(m.audit).not.toHaveBeenCalled();
+      return { records: [updatedRecord], updatedRecord };
+    });
+    expect(await state().updateWithConcurrencyCheck('a', { ...draft, observaciones: ' Cambio ' }, stamp)).toMatchObject({ ok: true });
+    expect(m.audit).toHaveBeenCalledWith(expect.objectContaining({ action: 'updated', changes: expect.arrayContaining([expect.objectContaining({ field: 'observaciones', after: 'Cambio' })]) }));
   });
 });
