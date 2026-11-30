@@ -1,0 +1,91 @@
+name: Benchmark Electron workers
+on:
+  pull_request:
+    branches: [refactor/sqlite-engine-isolation]
+    paths:
+      - '.github/workflows/benchmark-electron-workers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['1,2,3', '2,3,1', '3,1,2']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+          cache: npm
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+      - name: Instalar dependencias
+        shell: pwsh
+        run: npm ci --include=dev --prefer-offline --no-audit --no-fund
+      - name: Compilar Electron
+        shell: pwsh
+        run: npx --no-install tsc -p electron/tsconfig.json
+      - name: Preparar ABI Electron
+        shell: pwsh
+        run: npm run electron:rebuild
+      - name: Ensayo del motor aislado
+        shell: pwsh
+        run: npx --no-install electron dist-electron/sqliteEngineSmoke.js
+      - name: Comparar E2E completos
+        shell: pwsh
+        env:
+          BENCH_ORDER: ${{ matrix.order }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          node -e "const os=require('node:os');console.log(JSON.stringify({node:process.version,cpu:os.cpus().length,parallelism:os.availableParallelism(),ramBytes:os.totalmem()}))"
+          $root = Join-Path $PWD 'benchmark-electron-results'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $results = @()
+          foreach ($count in $env:BENCH_ORDER.Split(',')) {
+            $dest = Join-Path $root "workers-$count"
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $dest 'playwright.json'
+            $timer = [System.Diagnostics.Stopwatch]::StartNew()
+            & npx --no-install playwright test -c playwright.electron.config.ts "--workers=$count" --reporter=list,json "--output=$dest/test-results"
+            $code = $LASTEXITCODE
+            $timer.Stop()
+            $seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2)
+            if (-not (Test-Path $env:PLAYWRIGHT_JSON_OUTPUT_FILE)) { throw "No hay informe JSON para $count workers (exit=$code)" }
+            $report = Get-Content $env:PLAYWRIGHT_JSON_OUTPUT_FILE -Raw | ConvertFrom-Json
+            $stats = $report.stats
+            $result = [ordered]@{
+              workers = [int]$count
+              seconds = $seconds
+              expected = $stats.expected
+              unexpected = $stats.unexpected
+              flaky = $stats.flaky
+              skipped = $stats.skipped
+              exitCode = $code
+            }
+            $results += [pscustomobject]$result
+            ConvertTo-Json -InputObject @($results) -Depth 4 | Set-Content (Join-Path $root 'results.json')
+            Write-Host ("Electron workers={0}, seconds={1}, expected={2}, unexpected={3}, flaky={4}, skipped={5}, exit={6}" -f $count,$seconds,$stats.expected,$stats.unexpected,$stats.flaky,$stats.skipped,$code)
+            if ($code -ne 0 -or $stats.expected -ne 12 -or $stats.unexpected -ne 0 -or $stats.flaky -ne 0 -or $stats.skipped -ne 0) {
+              Write-Warning "Configuración $count no apta; se conservan trazas y se prueban las demás."
+            }
+          }
+          $results | Format-Table -AutoSize | Out-String | Write-Host
+          '### Benchmark Electron — orden ' + $env:BENCH_ORDER >> $env:GITHUB_STEP_SUMMARY
+          $results | ConvertTo-Json -Depth 4 >> $env:GITHUB_STEP_SUMMARY
+          # Una configuración experimental fallida es un resultado del ensayo,
+          # pero la referencia serial debe seguir pasando siempre.
+          $baseline = $results | Where-Object { $_.workers -eq 1 }
+          if ($baseline.exitCode -ne 0 -or $baseline.expected -ne 12 -or $baseline.unexpected -ne 0 -or $baseline.flaky -ne 0 -or $baseline.skipped -ne 0) { throw 'Falló la referencia serial' }
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: electron-workers-${{ strategy.job-index }}
+          path: benchmark-electron-results
+          retention-days: 14
