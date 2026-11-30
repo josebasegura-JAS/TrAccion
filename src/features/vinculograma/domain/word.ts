@@ -1,3 +1,4 @@
+import { replaceDocxTextMarkers } from '../../../shared/export/docxTextMarkers';
 import type { Employee } from '../../plantilla/domain/employee';
 import {
   VINCULOGRAMA_TEMPLATE_UNAVAILABLE_MESSAGE,
@@ -22,18 +23,7 @@ export interface VinculogramaWordResult {
   detectedMarkers: string[];
 }
 
-function escapeXml(value: string): string {
-  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;');
-}
 
-function unescapeXml(value: string): string {
-  return value
-    .replace(/&apos;/g, "'")
-    .replace(/&quot;/g, '"')
-    .replace(/&gt;/g, '>')
-    .replace(/&lt;/g, '<')
-    .replace(/&amp;/g, '&');
-}
 
 function todayNumeric(now = new Date()): string {
   return `${String(now.getDate()).padStart(2, '0')}/${String(now.getMonth() + 1).padStart(2, '0')}/${now.getFullYear()}`;
@@ -50,103 +40,8 @@ function sanitizeFilePart(value: string, fallback: string): string {
   );
 }
 
-function docxReplacementXml(value: string): string {
-  return String(value ?? '')
-    .split(/\r\n|\r|\n/)
-    .map(escapeXml)
-    .join('</w:t><w:br/><w:t>');
-}
 
-function findAllOccurrences(text: string, marker: string): number[] {
-  const positions: number[] = [];
-  let index = text.indexOf(marker);
-  while (index >= 0) {
-    positions.push(index);
-    index = text.indexOf(marker, index + marker.length);
-  }
-  return positions;
-}
 
-function replaceMarkersInTextNodes(
-  xml: string,
-  replacements: ReadonlyMap<string, string>,
-  foundMarkers: Set<string>,
-): string {
-  const textNodeRegex = /<w:t\b[^>]*>([\s\S]*?)<\/w:t>/g;
-  const nodes: Array<{ start: number; end: number; text: string }> = [];
-  let match = textNodeRegex.exec(xml);
-
-  while (match) {
-    const contentStart = match.index + match[0].indexOf(match[1]);
-    nodes.push({ start: contentStart, end: contentStart + match[1].length, text: match[1] });
-    match = textNodeRegex.exec(xml);
-  }
-
-  if (!nodes.length) return xml;
-
-  const fullText = nodes.map((node) => unescapeXml(node.text)).join('');
-  const charMap: Array<{ nodeIndex: number; offset: number }> = [];
-  nodes.forEach((node, nodeIndex) => {
-    const plainText = unescapeXml(node.text);
-    for (let offset = 0; offset < plainText.length; offset += 1) {
-      charMap.push({ nodeIndex, offset });
-    }
-    node.text = plainText;
-  });
-
-  const occurrences: Array<{ marker: string; replacement: string; index: number; end: number }> = [];
-  replacements.forEach((replacement, marker) => {
-    findAllOccurrences(fullText, marker).forEach((index) =>
-      occurrences.push({ marker, replacement, index, end: index + marker.length }),
-    );
-  });
-
-  if (!occurrences.length) return xml;
-
-  const selectedOccurrences: typeof occurrences = [];
-  const occupied = new Array(fullText.length).fill(false);
-  occurrences
-    .sort((left, right) => left.index - right.index || right.marker.length - left.marker.length)
-    .forEach((occurrence) => {
-      for (let pos = occurrence.index; pos < occurrence.end; pos += 1) {
-        if (occupied[pos]) return;
-      }
-      for (let pos = occurrence.index; pos < occurrence.end; pos += 1) occupied[pos] = true;
-      selectedOccurrences.push(occurrence);
-    });
-
-  selectedOccurrences
-    .sort((left, right) => right.index - left.index)
-    .forEach((occurrence) => {
-      const start = charMap[occurrence.index];
-      const end = charMap[occurrence.end - 1];
-      if (!start || !end) return;
-      foundMarkers.add(occurrence.marker);
-
-      if (start.nodeIndex === end.nodeIndex) {
-        const node = nodes[start.nodeIndex];
-        node.text = `${node.text.slice(0, start.offset)}${occurrence.replacement}${node.text.slice(
-          end.offset + 1,
-        )}`;
-        return;
-      }
-
-      const firstNode = nodes[start.nodeIndex];
-      const lastNode = nodes[end.nodeIndex];
-      firstNode.text = `${firstNode.text.slice(0, start.offset)}${occurrence.replacement}`;
-      for (let index = start.nodeIndex + 1; index < end.nodeIndex; index += 1) nodes[index].text = '';
-      lastNode.text = lastNode.text.slice(end.offset + 1);
-    });
-
-  let updated = '';
-  let cursor = 0;
-  nodes.forEach((node) => {
-    updated += xml.slice(cursor, node.start) + node.text;
-    cursor = node.end;
-  });
-  updated += xml.slice(cursor);
-  return updated;
-}
 
 async function readTemplateFromConfiguredPath(path: string): Promise<ArrayBuffer> {
   const templatePath = validateConfiguredVinculogramaTemplatePath(path);
@@ -184,13 +79,13 @@ export async function generateVinculogramaSolicitudWord(
   }
 
   const replacements = new Map(
-    VINCULOGRAMA_MARKER_MAP.map(([marker, key]) => [marker, docxReplacementXml(data[key])]),
+    VINCULOGRAMA_MARKER_MAP.map(([marker, key]) => [marker, String(data[key] ?? '')]),
   );
   const foundMarkers = new Set<string>();
   const outputEntries: ZipEntry[] = entries.map((entry) => {
     if (!/^word\/.*\.xml$/i.test(entry.name)) return entry;
     const xml = textDecoder.decode(entry.data);
-    const updated = replaceMarkersInTextNodes(xml, replacements, foundMarkers);
+    const updated = replaceDocxTextMarkers(xml, replacements, foundMarkers);
     return updated === xml ? entry : { ...entry, data: textEncoder.encode(updated) };
   });
 

@@ -131,4 +131,22 @@ describe('T8A: documentos Word generados con datos ficticios', () => {
     reader.mockRejectedValue(new Error('ENOENT'));
     await expect(generateVinculogramaSolicitudWord(employee, path)).rejects.toThrow(/no se encuentra disponible/);
   });
+
+  it.each(['teletrabajo', 'licencia', 'denegacion', 'vinculograma'])('F3 preserves existing XML entities and escapes new text: %s', async kind => {
+    const fixed = 'A &amp; B &lt; C &#38; D &#x26; E';
+    template(paragraph(fixed, ' «Nombre_', 'Completo» ', fixed) + paragraph('«Nombre_') + paragraph('Completo»'), paragraph(fixed, '«Nombre_Completo»'));
+    const person = { ...employee, nombreApellidos: 'Ane & B < C' };
+    const result = kind === 'teletrabajo'
+      ? await generateTeletrabajoWord({ ...draft, nombreApellidos: person.nombreApellidos }, person, path)
+      : kind === 'licencia' ? await generateLicenciaSinSueldoWord({ ...leave, nombreCompleto: person.nombreApellidos }, person, path)
+      : kind === 'denegacion' ? await generateDenegacionLicenciaSinSueldoWord({ ...leave, estado: 'denegada', nombreCompleto: person.nombreApellidos }, person, path)
+      : await generateVinculogramaSolicitudWord(person, path);
+    const output = await unpack(result.blob);
+    expect(output.xml).toContain(fixed);
+    expect(output.header).toContain(fixed);
+    expect(output.xml).toContain('Ane &amp; B &lt; C');
+    expect(output.header).toContain('Ane &amp; B &lt; C');
+    expect(output.xml).toContain(paragraph('«Nombre_') + paragraph('Completo»'));
+    expect(output.xml).not.toContain('A & B');
+  });
 });

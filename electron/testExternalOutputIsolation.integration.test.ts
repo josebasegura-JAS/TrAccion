@@ -127,4 +127,15 @@ describe('T4: barreras IPC de entornos con centinelas de producción', () => {
       await untouched();
     },
   );
+
+  it('F3 blocks real Outlook inspection and archival in PRUEBAS before spawning PowerShell', async () => {
+    expect(await handler('ayuda-escolar:inspect-message')({}, 'fixture.msg', bytes.buffer))
+      .toMatchObject({ ok: false, message: expect.stringContaining('desactivado') });
+    expect(await handler('ayuda-escolar:archive-message')({}, {
+      fileName: 'fixture.msg', buffer: bytes.buffer, basePath: production, employeeName: 'Persona ficticia',
+    })).toMatchObject({ ok: false, message: expect.stringContaining('desactivado') });
+    expect(mocks.spawn).not.toHaveBeenCalled();
+    expect(await readdir(testing)).toEqual([]);
+    await untouched();
+  });
 });
