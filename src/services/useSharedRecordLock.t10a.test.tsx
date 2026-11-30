@@ -81,4 +81,35 @@ describe('T10A: bloqueo de edición y renovación', () => {
     expect(view.result.current).toMatchObject({ status: 'error', isReadOnly: true });
     expect(view.result.current.message).toContain('timeout');
   });
+  it('F1 no habilita edición hasta recibir la adquisición, tampoco al cambiar de registro', async () => {
+    let resolve!: (value: typeof acquired) => void;
+    acquire.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const view = renderHook(({ recordId }) => useSharedRecordLock({ ...payload, recordId, enabled: true }), { initialProps: { recordId: payload.recordId } });
+    await advance(0);
+    expect(view.result.current.isReadOnly).toBe(true);
+    await act(async () => { resolve(acquired); });
+    expect(view.result.current.isReadOnly).toBe(false);
+    acquire.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    view.rerender({ recordId: 'otro-registro' });
+    expect(view.result.current.isReadOnly).toBe(true);
+    await advance(0);
+    await act(async () => { resolve(acquired); });
+    expect(view.result.current.isReadOnly).toBe(false);
+  });
+  it('F1 no solapa renovaciones y no reactiva edición tras una respuesta tardía', async () => {
+    let resolve!: (value: typeof acquired) => void;
+    heartbeat.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    const view = renderHook(() => useSharedRecordLock({ ...payload, enabled: true }));
+    await advance(0);
+    await advance(20000);
+    expect(heartbeat).toHaveBeenCalledTimes(1);
+    await advance(20000);
+    expect(heartbeat).toHaveBeenCalledTimes(1);
+    expect(view.result.current.isReadOnly).toBe(true);
+    await act(async () => { resolve(acquired); });
+    expect(view.result.current.isReadOnly).toBe(true);
+    view.unmount();
+    await advance(0);
+    expect(release).toHaveBeenCalledWith(payload);
+  });
 });
