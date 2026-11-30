@@ -43,6 +43,13 @@ export default defineConfig({
       ['src/features/configuracion/domain/taskStates.test.ts', 'node'],
       ['src/features/configuracion/domain/taskPhases.test.ts', 'node'],
       ['src/features/loteria/domain/importLotteryPeople.test.ts', 'node'],
+      // T11B: dominio puro; conservar jsdom para stores, importadores DOM y componentes.
+      ['src/features/licencias-sin-sueldo/domain/licenciaSinSueldo.t7a.test.ts', 'node'],
+      ['src/features/plantilla/domain/employeeLaborRules.t7a.test.ts', 'node'],
+      ['src/features/presupuestos/domain/presupuestos.t7b.test.ts', 'node'],
+      ['src/features/ticket-restaurante/domain/ticketFinancialRules.t7b.test.ts', 'node'],
+      ['src/features/vinculograma/domain/vinculograma.t7b.test.ts', 'node'],
+      ['src/shared/sessions/sessionImport.test.ts', 'node'],
     ],
     coverage: {
       provider: 'v8',
