@@ -115,7 +115,7 @@ export function useSharedRecordLock({
   const [snapshot, setSnapshot] = useState<{ payload: TraccionRecordLockPayload | null; state: SharedRecordLockState }>({ payload: null, state: idleState });
   const lockPayload = useMemo(
     () => (recordId ? { module, recordId } : null),
-    [module, recordId],
+    [module, recordId, enabled],
   );
 
   useEffect(() => {
@@ -135,6 +135,7 @@ export function useSharedRecordLock({
     const pendingAcquisitions = new Set<Promise<void>>();
     let heartbeatInFlight: Promise<void> | null = null;
     let lastConfirmedAt = 0;
+    let everAcquired = false;
 
     const setAcquired = (nextAcquired: boolean): void => {
       if (acquired === nextAcquired) {
@@ -231,7 +232,7 @@ export function useSharedRecordLock({
 
       clearTemporaryLockTimers();
       clearPersistenceBusy(lockBusyKey, 'Operación de bloqueo finalizada.', feedbackVisibility);
-      if (result.status === 'acquired') lastConfirmedAt = performance.now();
+      if (result.status === 'acquired') { lastConfirmedAt = Date.now(); everAcquired = true; }
       setAcquired(result.status === 'acquired');
       setState(stateFromResult(result));
     };
@@ -305,7 +306,7 @@ export function useSharedRecordLock({
 
       if (heartbeatInFlight) {
         // Una renovación atascada no puede mantener editable un lease indefinidamente.
-        if (performance.now() - lastConfirmedAt >= 40_000) {
+        if (Date.now() - lastConfirmedAt >= 40_000) {
           setAcquired(false);
           setState({ status: 'error', lockedBy: null, message: 'Modo consulta — Renovación del bloqueo no confirmada.', isReadOnly: true });
         }
@@ -382,7 +383,7 @@ export function useSharedRecordLock({
         if (olderCleanup) await olderCleanup.catch(() => undefined);
         const hadHeartbeat = heartbeatInFlight !== null;
         await Promise.allSettled([...pendingAcquisitions, ...(heartbeatInFlight ? [heartbeatInFlight] : [])]);
-        if (acquired || hadHeartbeat) {
+        if (everAcquired || hadHeartbeat) {
           setAcquired(false);
           try {
             await traccionApi.releaseRecordLock?.(activeLockPayload);
