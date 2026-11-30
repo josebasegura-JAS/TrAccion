@@ -677,7 +677,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
           const records = await loadTicketRestauranteAbsenceRecordsFromSqlite();
           if (!records) throw new Error('No se confirmó la lectura posterior.');
           absenceSqliteUpdatedAt = new Map(records.map(record => [record.id, record.updatedAt]));
-          set({ absences: parseTicketAbsenceRecords(records) });
+          set({ absences: parseTicketAbsenceRecords(records).filter(absence => !absence.deletedAt) });
         } catch (error) {
           console.warn('Ausencias guardadas; recarga pendiente de SQLite.', error);
           set({ absences });
