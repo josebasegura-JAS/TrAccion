@@ -1,0 +1,32 @@
+name: F4.1 lockfile candidate
+on:
+  pull_request:
+    branches: [refactor/sqlite-engine-isolation]
+    paths: ['.github/workflows/f41-lockfile.yml', 'package.json']
+permissions:
+  contents: read
+jobs:
+  resolve:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version-file: .nvmrc
+      - name: Resolve exact lockfile without scripts
+        run: npm install --package-lock-only --ignore-scripts --no-audit --no-fund
+      - name: Audit candidate
+        shell: bash
+        run: |
+          mkdir -p audit-results
+          code=0
+          npm audit --omit=dev --json --audit-level=low > audit-results/npm-production-audit.json || code=$?
+          node scripts/report-production-audit.mjs audit-results/npm-production-audit.json "$code" release
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: f41-lockfile-candidate
+          path: |
+            package-lock.json
+            audit-results/npm-production-audit.json
+          if-no-files-found: error
