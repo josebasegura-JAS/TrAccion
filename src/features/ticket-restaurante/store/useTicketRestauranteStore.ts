@@ -1,3 +1,4 @@
+import { createTicketId } from '../domain/ticketIds';
 import { create } from 'zustand';
 import { readStorageItem, writeJsonStorageAsync } from '../../../services/persistence';
 import { emitPersistenceFeedback } from '../../../services/persistenceFeedback';
@@ -203,11 +204,7 @@ function nowIso(): string {
   return new Date().toISOString();
 }
 
-function createId(prefix: string): string {
-  return typeof crypto !== 'undefined' && 'randomUUID' in crypto
-    ? crypto.randomUUID()
-    : `${prefix}-${Date.now()}`;
-}
+
 
 type TicketRestauranteSnapshot = Pick<
   TicketRestauranteState,
@@ -288,9 +285,8 @@ async function loadTicketAbsencesPreferringSqlite(): Promise<TicketRestaurantAbs
 
   const sqliteRecords = await loadTicketRestauranteAbsenceRecordsFromSqlite();
   if (sqliteRecords === null) throw new Error('No se pueden cargar ausencias desde SQLite compartida; se mantiene el último estado válido.');
-  if (sqliteRecords.length === 0) return [];
   const absences = parseTicketAbsenceRecords(sqliteRecords);
-  updateAbsenceSqliteUpdatedAtMap(absences);
+  absenceSqliteUpdatedAt = new Map(sqliteRecords.map(record => [record.id, record.updatedAt]));
   return absences;
 }
 
@@ -422,7 +418,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
     }
   },
   createCalendar: async (draft) => {
-    const id = createId('ticket-calendar');
+    const id = createTicketId();
     const state = get();
     const now = nowIso();
     const newCalendar = buildTicketCalendar(draft, now, id);
@@ -441,10 +437,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
         set({ calendars });
         return id;
       }
-      console.warn(
-        'Ticket Restaurante: no se ha podido crear el calendario en SQLite.',
-        saveResult?.message,
-      );
+      throw new Error(saveResult?.message || 'SQLite no confirmó la creación del calendario.');
     }
 
     const calendars = [...state.calendars, newCalendar];
@@ -680,10 +673,22 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
               'Alguna ausencia ha sido modificada por otro usuario. Recarga antes de continuar.',
           };
         }
-        updateAbsenceSqliteUpdatedAtMap(absences);
-        set({ absences });
+        // El lote ya se confirmó: no presentarlo como un guardado fallido si
+        // falla únicamente la lectura posterior. Invalidar versiones antiguas.
+        absenceSqliteUpdatedAt.clear();
+        try {
+          const records = await loadTicketRestauranteAbsenceRecordsFromSqlite();
+          if (!records) throw new Error('No se confirmó la lectura posterior.');
+          absenceSqliteUpdatedAt = new Map(records.map(record => [record.id, record.updatedAt]));
+          set({ absences: parseTicketAbsenceRecords(records) });
+        } catch (error) {
+          console.warn('Ausencias guardadas; recarga pendiente de SQLite.', error);
+          set({ absences });
+          return { ok: true, message: 'Ausencias guardadas. Recarga antes de volver a editarlas.' };
+        }
         return { ok: true };
       }
+      return { ok: false, message: 'SQLite no confirmó el guardado del lote de ausencias.' };
     }
     commitTicketState(set, { absences }, [[ABSENCES_STORAGE_KEY, absences]]);
     return { ok: true };
@@ -813,7 +818,7 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
       let calendarId = draft.calendarId || calendarIdByName.get(normalizedCalendarName) || '';
 
       if (!calendarId) {
-        calendarId = createId('ticket-calendar');
+        calendarId = createTicketId();
         const newCalendar = buildTicketCalendar(
           { nombre: draft.calendarName, activo: true, diasSinTicket: [] },
           now,
@@ -965,25 +970,29 @@ export const useTicketRestauranteStore = create<TicketRestauranteState>((set, ge
     const result = state.manutenciones.filter((row) => !row.deletedAt).map((row) => ({ ...row }));
     const existingKeys = new Set(
       result.map(
-        (row) => `${row.empleado}|${row.fechaGasto}|${row.imputacionYear}|${row.imputacionMonth}`,
+        (row) => `${normalizeTicketEmployeeNumber(row.empleado)}|${row.fechaGasto}`,
       ),
     );
     const newRows: TicketManutencion[] = [];
+    const conflictingDays = new Set<string>();
 
     drafts.forEach((draft) => {
-      const key = `${draft.empleado}|${draft.fechaGasto}|${draft.imputacionYear}|${draft.imputacionMonth}`;
+      const key = `${normalizeTicketEmployeeNumber(draft.empleado)}|${draft.fechaGasto}`;
       if (existingKeys.has(key)) {
+        const existing = [...result, ...newRows].find(row => `${normalizeTicketEmployeeNumber(row.empleado)}|${row.fechaGasto}` === key);
+        if (existing && (existing.imputacionYear !== draft.imputacionYear || existing.imputacionMonth !== draft.imputacionMonth)) conflictingDays.add(key);
         return;
       }
       existingKeys.add(key);
       const row = buildTicketManutencion(
         draft,
         now,
-        `ticket-manutencion-${draft.empleado}-${draft.fechaGasto}-${result.length + newRows.length + 1}`,
+        createTicketId(),
       );
       newRows.push(row);
     });
 
+    if (conflictingDays.size) return { ok: false, message: 'El mismo día de gasto ya está imputado en otro mes: ' + [...conflictingDays].join(', ') };
     const manutenciones = [...result, ...newRows];
 
     if (hasTicketRestauranteManutencionesSqliteRepository()) {
