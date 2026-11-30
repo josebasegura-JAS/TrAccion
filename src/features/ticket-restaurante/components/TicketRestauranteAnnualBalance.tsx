@@ -169,16 +169,6 @@ function explainMonthResult(
   return 'Cálculo del mes con las incidencias registradas';
 }
 
-function buildForecastConfig(config: TicketRestaurantConfig): TicketRestaurantConfig {
-  return {
-    ...config,
-    // La previsión anual representa derecho teórico por calendario. No anticipa
-    // deudas, regularizaciones, ausencias ni notas de gasto todavía inexistentes.
-    manualDebts: [],
-    debtRegularizations: [],
-  };
-}
-
 function buildEmployeeAreaMap(employees: readonly Employee[]): Map<string, string> {
   return new Map(
     employees.map((employee) => [
@@ -392,7 +382,6 @@ export function TicketRestauranteAnnualBalance({
 
   const peopleRows = useMemo<AnnualPersonRow[]>(() => {
     const byEmployee = new Map<string, AnnualPersonRow>();
-    const forecastConfig = buildForecastConfig(config);
 
     for (let month = 1; month <= 12; month += 1) {
       const key = `${year}-${String(month).padStart(2, '0')}`;
@@ -400,17 +389,16 @@ export function TicketRestauranteAnnualBalance({
       if (monthKind === 'inactive') continue;
       const snapshot = monthKind === 'actual' && isYearClosed ? config.monthlySnapshots?.[key] : undefined;
       const monthPeople = ticketPeopleForAnnualMonth(people, year, month, baselineImportMonth);
-      const effectiveConfig = monthKind === 'forecast' ? forecastConfig : config;
       const calculation = snapshot
         ? null
         : calculateMonthlyTicketOrder(
             monthPeople,
             calendars,
-            monthKind === 'forecast' ? [] : absences,
-            effectiveConfig,
+            absences,
+            config,
             year,
             month,
-            monthKind === 'forecast' ? [] : manutenciones,
+            manutenciones,
           );
       const sourceRows = snapshot
         ? snapshot.rows.map((row) => ({
@@ -862,7 +850,7 @@ export function TicketRestauranteAnnualBalance({
 
       <div className="grid gap-2 lg:grid-cols-[1fr_auto]">
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-metro-muted">
-          <strong className="text-metro-text">Criterio:</strong> en 2026 el histórico comienza en mayo. La carga masiva inicial de personas se trata como plantilla de partida aunque se realizara después; las incorporaciones posteriores mantienen su mes real de alta en Ticket Restaurante. Los meses transcurridos y el actual se calculan con incidencias registradas y los futuros son previsión por calendario. Al cerrar el ejercicio se guarda una fotografía definitiva.
+          <strong className="text-metro-text">Criterio:</strong> en 2026 el histórico comienza en mayo. La carga masiva inicial de personas se trata como plantilla de partida aunque se realizara después; las incorporaciones posteriores mantienen su mes real de alta en Ticket Restaurante. Los meses transcurridos y el actual se calculan con incidencias registradas y los futuros son previsión por calendario con las incidencias y deudas ya registradas. Al cerrar el ejercicio se guarda una fotografía definitiva.
         </div>
         <div className="flex items-center rounded-xl border border-metro-border bg-metro-panel px-3 py-2 text-xs text-metro-muted">
           <Users className="mr-2 h-4 w-4 text-blue-500" /> {peopleRows.filter((row) => row.area === 'Sin área').length} persona(s) sin área asignada
