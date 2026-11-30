@@ -4,12 +4,12 @@ import type { SafeRestartBackupSnapshot } from './safeRestartPolicy.js';
 import { utilityProcess } from 'electron';
 import type { TraccionEnvironment } from './persistence/traccionEnvironment.js';
 import { fileURLToPath } from 'node:url';
-import { createEngineClient } from './sqliteEngineTransport.js';
+import { createEngineClient, type SqliteEngineResponse } from './sqliteEngineTransport.js';
 import type { DatabaseStatus, DatabaseConnectivityIssuePayload } from './sqlitePersistence.js';
 import type * as Persistence from './sqlitePersistence.js';
 import type { SqliteEngineOperationName } from './sqliteEngineOperations.js';
 
-export function startIsolatedTestEngine(userData: string, onStatus?: (status: DatabaseStatus) => void, onConnectivity?: (payload: DatabaseConnectivityIssuePayload) => void, environment: TraccionEnvironment = 'test', onBackups?: (snapshot: SafeRestartBackupSnapshot | undefined) => void) {
+export function startIsolatedTestEngine(userData: string, onStatus?: (status: DatabaseStatus) => void, onConnectivity?: (payload: DatabaseConnectivityIssuePayload) => void, environment: TraccionEnvironment = 'test', onBackups?: (snapshot: SafeRestartBackupSnapshot | undefined) => void, onLateResponse?: (operation: string, response: SqliteEngineResponse) => void) {
   const child = utilityProcess.fork(fileURLToPath(new URL('./sqliteEngineWorker.js', import.meta.url)), [
     '--traccion-env=' + environment, '--sqlite-user-data=' + userData,
   ], { serviceName: 'TrAcción SQLite engine' });
@@ -24,7 +24,7 @@ export function startIsolatedTestEngine(userData: string, onStatus?: (status: Da
     postMessage: (message) => child.postMessage(message),
     onMessage: (listener) => { child.on('message', listener); },
     onExit: (listener) => { child.on('exit', listener); },
-  });
+  }, onLateResponse);
   let startupExpired = false;
   const onNotification = (message: unknown) => {
     if (startupExpired) return;
