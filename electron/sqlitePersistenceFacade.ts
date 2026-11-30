@@ -29,6 +29,8 @@ let unavailable = false;
 let recovering = false;
 let recoveryAttempted = false;
 let uncertainOperation = false;
+let lateHealthConfirmed = false;
+let shutdownFailed = false;
 let latestBackups: SafeRestartBackupSnapshot | undefined;
 let pendingRemoteOperations = 0;
 let currentInstance: ReturnType<typeof startIsolatedTestEngine> | undefined;
@@ -37,6 +39,9 @@ function getEngine() {
   engine ??= import('./sqliteEngineWorkerClient.js').then(({ startIsolatedTestEngine }) => {
     const instance = startIsolatedTestEngine(getPersistenceUserDataPath(), (status) => { latestStatus = status; }, (payload) => notifier?.(payload), getTraccionEnvironment(), (snapshot) => {
       latestBackups = isBackupSnapshot(snapshot) ? snapshot : undefined;
+    }, (operation, response) => {
+      if (operation === 'checkSqliteHealth') lateHealthConfirmed = true;
+      console.warn('[sqlite-engine] Respuesta tardía correlacionada:', operation, response.kind);
     });
     currentInstance = instance;
     void instance.exited.then(() => {
@@ -50,10 +55,10 @@ function getEngine() {
 }
 
 function remote<T>(operation: (instance: ReturnType<typeof startIsolatedTestEngine>) => Promise<T>): Promise<T> {
-  if (closing || unavailable || recovering) return Promise.reject(new Error('Motor SQLite aislado no disponible.'));
+  if (closing || unavailable || recovering || shutdownFailed) return Promise.reject(new Error('Motor SQLite aislado no disponible.'));
   pendingRemoteOperations += 1;
   const result = serial.then(async () => {
-    if (unavailable) throw new Error('Motor SQLite aislado no disponible.');
+    if (unavailable || shutdownFailed) throw new Error('Motor SQLite aislado no disponible.');
     try {
       const instance = await getEngine();
       return await operation(instance);
@@ -101,7 +106,7 @@ export function getSqliteRestartBackupSnapshot(): ReturnType<typeof legacy.getSq
   if (!isIsolatedEngineEnabled()) return legacy.getSqliteRestartBackupSnapshot();
   // Un snapshot solo autoriza si no hay peticiones nuevas/encoladas. Una
   // revisión pendiente impide autorización hasta recibir un estado posterior.
-  if (closing || recovering || uncertainOperation || pendingRemoteOperations !== 0 ||
+  if (closing || recovering || shutdownFailed || uncertainOperation || pendingRemoteOperations !== 0 ||
       !currentInstance || (currentInstance.getState() !== 'idle' && !currentInstance.exitedWhileIdle()) ||
       !latestBackups) return { ...UNKNOWN_BACKUP_STATE };
   return { ...latestBackups };
@@ -129,12 +134,13 @@ export async function closeSqlitePersistence(): Promise<legacy.ShutdownPerforman
         shutdownBackupPrepareMs: 0, shutdownBackupJsonMs: 0, shutdownBackupLocalSqliteMs: 0,
         shutdownBackupSharedSqliteMs: 0, shutdownBackupDailySqliteMs: 0 };
     }
-    if (!instance || uncertainOperation) throw new Error('Cierre SQLite no confirmado: propietario activo con resultado incierto.');
+    if (!instance || (uncertainOperation && !(lateHealthConfirmed && instance.getState() === 'idle'))) throw new Error('Cierre SQLite no confirmado: propietario activo con resultado incierto.');
     return await instance.close();
   } catch (error) {
     // Permitir volver a solicitar cierre si posteriormente se confirma exit.
     // No reactivar edición después de un cierre fallido.
     unavailable = true;
+    shutdownFailed = true;
     closing = false;
     throw error;
   }
@@ -234,12 +240,40 @@ export const forceReleaseDatabaseLock = route('forceReleaseDatabaseLock');
 export const initializeSqlitePersistence = route('initializeSqlitePersistence');
 export async function checkSqliteHealth(): Promise<legacy.DatabaseHealthCheckResult> {
   if (!isIsolatedEngineEnabled()) return legacy.checkSqliteHealth();
-  if (!unavailable && !recovering) return remote(instance => instance.call('checkSqliteHealth'));
+  if (!unavailable && !recovering && !shutdownFailed) {
+    try { return await remote(instance => instance.call('checkSqliteHealth')); }
+    catch (error) { console.warn('[sqlite-engine] Comprobación de conexión fallida.', error); }
+  }
   const failure = (): legacy.DatabaseHealthCheckResult => ({
     ok: false, status: getSqliteStatus(), checkedAt: new Date().toISOString(),
     message: 'Motor SQLite suspendido. No repitas guardados inciertos; comprueba la incidencia.',
   });
-  if (closing || recovering || recoveryAttempted || uncertainOperation || !latestStatus?.ready || !backupsAreSettled(latestBackups)) return failure();
+  if (closing || recovering || shutdownFailed) return failure();
+  // A late health response releases only its own channel. Require a fresh
+  // health check of the same owner before permitting any new writes.
+  const healthOwner = currentInstance;
+  if (lateHealthConfirmed && healthOwner?.getState() === 'idle') {
+    recovering = true;
+    lateHealthConfirmed = false;
+    try {
+      await serial;
+      const checked = await healthOwner.call('checkSqliteHealth');
+      if (checked.ok && checked.status.ready && checked.status.phase === 'active' && healthOwner.getState() === 'idle') {
+        uncertainOperation = false;
+        unavailable = false;
+        latestStatus = checked.status;
+        return checked;
+      }
+      // A completed but negative health check is safe to retry, not to edit.
+      if (healthOwner.getState() === 'idle') lateHealthConfirmed = true;
+      return failure();
+    } catch (error) {
+      console.warn('[sqlite-engine] Revalidación de conexión no confirmada.', error);
+      if (healthOwner.getState() === 'idle') lateHealthConfirmed = true;
+      return failure();
+    } finally { recovering = false; }
+  }
+  if (recoveryAttempted || uncertainOperation || !latestStatus?.ready || !backupsAreSettled(latestBackups)) return failure();
   recovering = true;
   try {
     await serial;

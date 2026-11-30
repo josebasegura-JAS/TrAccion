@@ -169,4 +169,29 @@ describe('Selección exclusiva del motor SQLite', () => {
     expect(facade.getSqliteStatus().ready).toBe(false);
   });
 
+  it('requires fresh health verification after a late health reply and does not replay writes', async () => {
+    vi.stubEnv('TRACCION_SQLITE_ENGINE_EXPERIMENT', '1');
+    const status = { ready: true, phase: 'active', databaseUuid: 'uuid', applicationId: 'traccion', environment: 'test', schemaVersion: 1, path: '/tmp/db/traccion.sqlite' };
+    let late!: (operation: string, response: { kind: string; id: number; value: unknown }) => void;
+    let state = 'idle';
+    const call = vi.fn().mockImplementationOnce(async () => { state = 'uncertain'; throw new Error('timeout'); })
+      .mockResolvedValueOnce({ ok: true, status, checkedAt: '2026-11-30', message: 'OK' });
+    mocks.start.mockImplementationOnce((_profile, onStatus, _connectivity, _environment, onBackups, onLate) => {
+      onStatus(status);
+      onBackups({ activeBackupOperations: 0, queuedBackupOperations: 0, pendingBackupRevisions: 0 });
+      late = onLate;
+      return { call, getState: () => state, exited: new Promise<number>(() => undefined), exitedWhileIdle: () => false };
+    });
+    const facade = await import('./sqlitePersistenceFacade.js');
+    expect((await facade.checkSqliteHealth()).ok).toBe(false);
+    expect(facade.getSqliteStatus().ready).toBe(false);
+    state = 'idle';
+    late('checkSqliteHealth', { kind: 'engine:result', id: 1, value: true });
+    await expect(facade.savePersistedRecordIfUnchanged({ key: 'test', value: '{}', expectedUpdatedAt: null })).rejects.toThrow('no disponible');
+    expect((await facade.checkSqliteHealth()).ok).toBe(true);
+    expect(facade.getSqliteStatus().ready).toBe(true);
+    expect(call.mock.calls).toEqual([['checkSqliteHealth'], ['checkSqliteHealth']]);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
 });

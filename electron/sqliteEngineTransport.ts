@@ -65,9 +65,10 @@ export interface EngineTransport {
   onExit(listener: (code: number) => void): void;
 }
 
-export function createEngineClient(transport: EngineTransport) {
+export function createEngineClient(transport: EngineTransport, onLateResponse?: (operation: string, response: SqliteEngineResponse) => void) {
   let state: EngineChannelState = 'idle';
   let sequence = 0;
+  let uncertain: { id: number; operation: string } | null = null;
   let pending: {
     id: number;
     timer: ReturnType<typeof setTimeout>;
@@ -83,7 +84,17 @@ export function createEngineClient(transport: EngineTransport) {
   }
 
   transport.onMessage((message) => {
-    if (!isEngineResponse(message) || state !== 'busy' || pending?.id !== message.id) return;
+    if (!isEngineResponse(message)) return;
+    if (state === 'uncertain' && uncertain?.id === message.id) {
+      const operation = uncertain.operation;
+      uncertain = null;
+      // Only a correlated health check can be recovered automatically. A
+      // late write acknowledgement must never silently authorize a retry.
+      if (operation === 'checkSqliteHealth') state = 'idle';
+      onLateResponse?.(operation, message);
+      return;
+    }
+    if (state !== 'busy' || pending?.id !== message.id) return;
     const current = takePending();
     state = 'idle';
     if (message.kind === 'engine:result') current?.resolve(message.value);
@@ -92,6 +103,7 @@ export function createEngineClient(transport: EngineTransport) {
 
   transport.onExit(() => {
     state = 'exited';
+    uncertain = null;
     takePending()?.reject(new Error('El proceso SQLite ha salido; resultado de la operación no confirmado.'));
   });
 
@@ -108,6 +120,7 @@ export function createEngineClient(transport: EngineTransport) {
       return new Promise((resolve, reject) => {
         const timer = setTimeout(() => {
           state = 'uncertain';
+          uncertain = { id, operation };
           takePending()?.reject(new Error('Tiempo de espera agotado; resultado SQLite no confirmado.'));
         }, timeoutMs);
         pending = { id, timer, resolve, reject };
@@ -116,6 +129,7 @@ export function createEngineClient(transport: EngineTransport) {
         } catch {
           // No es posible demostrar que el mensaje nunca llegó al otro proceso.
           state = 'uncertain';
+          uncertain = { id, operation };
           takePending()?.reject(new Error('Envío SQLite fallido; resultado no confirmado.'));
         }
       });

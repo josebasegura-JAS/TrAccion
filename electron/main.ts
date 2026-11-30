@@ -782,6 +782,8 @@ if (!app.requestSingleInstanceLock()) {
       })
       .catch((error: unknown) => {
         console.warn('No se ha podido completar el cierre SQLite antes de salir.', error);
+        const reason = error instanceof Error ? error.message : String(error);
+        void writeFile(path.join(app.getPath('userData'), 'last-sqlite-shutdown-error.json'), JSON.stringify({ recordedAt: new Date().toISOString(), reason, queue: getSqliteIpcQueueDiagnostics() }), 'utf8').catch(() => undefined);
         restartAfterConfirmedClose = false;
         cancelSqliteRestartDrain();
         if (process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT !== '1') {
@@ -793,7 +795,7 @@ if (!app.requestSingleInstanceLock()) {
         isShutdownInProgress = false;
         isRendererCloseApproved = false;
         dialog.showErrorBox('TrAcción · Cierre SQLite no confirmado',
-          'No se ha confirmado el cierre del motor. Se conserva la sesión bloqueada para evitar interrumpir una operación incierta. No repitas guardados ni fuerces el cierre sin revisar el diagnóstico.');
+          'No se ha confirmado el cierre del motor. Se conserva la sesión bloqueada para evitar interrumpir una operación incierta. No repitas guardados ni fuerces el cierre sin revisar el diagnóstico. Motivo: ' + reason);
       });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
