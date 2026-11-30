@@ -114,7 +114,7 @@ function refreshOpenTasksWord(automatic = false): Promise<TaskWordExportResult> 
     }
     const directoryPath = getTraccionEnvironment() === 'test'
       ? await resolveTestOutputDirectory(getSqliteStatus(), 'excel', 'tareas')
-      : await getOpenTasksWordDirectory();
+      : await enqueueSqliteIpc('tasks:get-open-word-directory', () => getOpenTasksWordDirectory());
     if (!directoryPath) {
       return { ok: true, skipped: true, path: null, count: 0,
         message: 'No hay carpeta configurada para el Excel de tareas abiertas.' };
@@ -311,7 +311,7 @@ export function registerTareasIpc(): void {
     return result;
   });
 
-  ipcMain.handle('tasks:get-open-word-directory', () => getTraccionEnvironment() === 'test' ? null : getOpenTasksWordDirectory());
+  ipcMain.handle('tasks:get-open-word-directory', () => getTraccionEnvironment() === 'test' ? null : enqueueSqliteIpc('tasks:get-open-word-directory', () => getOpenTasksWordDirectory()));
 
   ipcMain.handle('tasks:select-open-word-directory', async (event) => {
     if (getTraccionEnvironment() === 'test') {
@@ -328,10 +328,10 @@ export function registerTareasIpc(): void {
       : await dialog.showOpenDialog(options);
 
     if (result.canceled || !result.filePaths[0]) {
-      return { ok: false, path: await getOpenTasksWordDirectory(), message: 'Selección cancelada.' };
+      return { ok: false, path: await enqueueSqliteIpc('tasks:get-open-word-directory', () => getOpenTasksWordDirectory()), message: 'Selección cancelada.' };
     }
 
-    const directoryPath = await setOpenTasksWordDirectory(result.filePaths[0]);
+    const directoryPath = await enqueueSqliteIpc('tasks:set-open-word-directory', () => setOpenTasksWordDirectory(result.filePaths[0]));
     const exportResult = await refreshOpenTasksWord();
     return {
       ok: exportResult.ok,
@@ -341,7 +341,7 @@ export function registerTareasIpc(): void {
   });
 
   ipcMain.handle('tasks:clear-open-word-directory', async () => {
-    if (getTraccionEnvironment() !== 'test') await clearOpenTasksWordDirectory();
+    if (getTraccionEnvironment() !== 'test') await enqueueSqliteIpc('tasks:clear-open-word-directory', () => clearOpenTasksWordDirectory());
     return { ok: true, path: null, message: 'Carpeta del Excel de tareas eliminada.' };
   });
 
