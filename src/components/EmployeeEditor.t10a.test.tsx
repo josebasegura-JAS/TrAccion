@@ -84,4 +84,49 @@ describe('T10A: editor de Plantilla', () => {
     expect(screen.getByLabelText(/^Nombre y apellidos/)).toHaveValue('Nombre corregido');
     expect(m.done).not.toHaveBeenCalled();
   });
+  it('F1 conserva el borrador ante recarga externa y bloquea mutaciones obsoletas', () => {
+    const view = editor();
+    change(/^Nombre y apellidos/, 'Mi borrador');
+    view.rerender(<EmployeeEditor mode="edit" employee={{ ...employee, email: 'remote@example.invalid' }} onDone={m.done} />);
+    expect(screen.getByLabelText(/^Nombre y apellidos/)).toHaveValue('Mi borrador');
+    expect(save()).toBeDisabled();
+    expect(screen.getByRole('button', { name: 'Eliminar' })).toBeDisabled();
+    expect(screen.getByRole('alert')).toHaveTextContent('El registro ha cambiado');
+    fireEvent.submit(save().closest('form')!);
+    expect(m.update).not.toHaveBeenCalled();
+    expect(m.remove).not.toHaveBeenCalled();
+  });
+  it('F1 no reinicia el borrador si la recarga tiene contenido idéntico', async () => {
+    const view = editor();
+    change(/^Nombre y apellidos/, 'Mi borrador');
+    view.rerender(<EmployeeEditor mode="edit" employee={{ ...employee }} onDone={m.done} />);
+    expect(screen.getByLabelText(/^Nombre y apellidos/)).toHaveValue('Mi borrador');
+    fireEvent.click(save());
+    await waitFor(() => expect(m.update).toHaveBeenCalledWith('100', expect.objectContaining({ nombreApellidos: 'Mi borrador' }), JSON.stringify(employee)));
+  });
+  it('F1 rechaza segundo submit y eliminación mientras hay un guardado pendiente', async () => {
+    let resolve!: (value: { ok: boolean; message: string }) => void;
+    m.update.mockReturnValueOnce(new Promise(done => { resolve = done; }));
+    editor();
+    const form = save().closest('form')!;
+    fireEvent.submit(form);
+    fireEvent.submit(form);
+    fireEvent.click(screen.getByRole('button', { name: 'Eliminar' }));
+    expect(m.update).toHaveBeenCalledTimes(1);
+    expect(m.remove).not.toHaveBeenCalled();
+    expect(save()).toBeDisabled();
+    resolve({ ok: false, message: 'Sin conexión' });
+    await screen.findByText('Sin conexión');
+    expect(save()).toBeEnabled();
+  });
+  it('F1 conserva borrador y permite reintentar ante rechazo inesperado', async () => {
+    m.update.mockRejectedValueOnce(new Error('Fallo IPC'));
+    editor();
+    change(/^Nombre y apellidos/, 'Mi borrador');
+    fireEvent.click(save());
+    await screen.findByText('Fallo IPC');
+    expect(save()).toBeEnabled();
+    expect(screen.getByLabelText(/^Nombre y apellidos/)).toHaveValue('Mi borrador');
+    expect(m.clear).not.toHaveBeenCalled();
+  });
 });
