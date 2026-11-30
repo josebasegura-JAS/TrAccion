@@ -286,6 +286,8 @@ async function withOutlookDraftTempFiles<T>(
   }
 }
 
+class OutlookDraftTimeoutError extends Error {}
+
 async function runOutlookPowerShell(payload: OutlookDraftPayload): Promise<void> {
   await withOutlookDraftTempFiles(
     payload,
@@ -307,7 +309,7 @@ async function runOutlookPowerShell(payload: OutlookDraftPayload): Promise<void>
           }
           settled = true;
           child.kill();
-          reject(new Error('Outlook no respondió al intentar crear el borrador.'));
+          reject(new OutlookDraftTimeoutError('Outlook no respondió al intentar crear el borrador. Comprueba Outlook antes de repetir.'));
         }, 15_000);
 
         child.stdout.on('data', (chunk: Buffer) => {
@@ -351,6 +353,10 @@ async function runOutlookVbs(payload: OutlookDraftPayload): Promise<void> {
   await withOutlookDraftTempFiles(payload, 'vbs', buildOutlookDraftVbs, async (scriptPath) => {
     await new Promise<void>((resolve, reject) => {
       const child = spawn('cscript.exe', ['//NoLogo', scriptPath], { windowsHide: true });
+      const timer = setTimeout(() => {
+        try { child.kill(); } catch { /* no terminar Outlook */ }
+        reject(new Error('Outlook no respondió al crear el borrador mediante VBS. Comprueba Outlook antes de repetir.'));
+      }, 15_000);
       let stderr = '';
       let stdout = '';
 
@@ -360,8 +366,9 @@ async function runOutlookVbs(payload: OutlookDraftPayload): Promise<void> {
       child.stderr.on('data', (chunk: Buffer) => {
         stderr += chunk.toString('utf8');
       });
-      child.on('error', reject);
+      child.on('error', error => { clearTimeout(timer); reject(error); });
       child.on('close', (code) => {
+        clearTimeout(timer);
         if (code === 0) {
           resolve();
           return;
@@ -488,6 +495,7 @@ export async function createOutlookDraft(payload: unknown): Promise<OutlookDraft
     await runOutlookPowerShell(safePayload);
     return { ok: true, message: 'Borrador creado en Outlook.' };
   } catch (powerShellError) {
+    if (powerShellError instanceof OutlookDraftTimeoutError) return { ok: false, message: powerShellError.message };
     try {
       await runOutlookVbs(safePayload);
       return { ok: true, message: 'Borrador creado en Outlook.' };
