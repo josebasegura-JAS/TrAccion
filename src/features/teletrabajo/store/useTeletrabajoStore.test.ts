@@ -160,4 +160,28 @@ describe('T6A: persistencia de solicitudes de Teletrabajo', () => {
     expect(await state().updateWithConcurrencyCheck(original.id, { ...draft, estado: 'aprobada' }, stamp)).toMatchObject({ ok: false });
     expect(mocks.audit).not.toHaveBeenCalled();
   });
+
+  it.each([false, true])('F2 historical import audits only after batch confirmation: %s', async ok => {
+    const changed: TeletrabajoSolicitud = { ...original, estado: 'aprobada' };
+    const added: TeletrabajoSolicitud = { ...original, id: 'new', empleado: '200' };
+    useTeletrabajoStore.setState({ pendingHistoricoImport: {
+      baseSolicitudes: [original], solicitudes: [changed, added], periodo: original.periodo,
+      summary: { imported: 1, updated: 1, unchanged: 0, ignored: 0, denegados: 0 },
+    } });
+    mocks.batch.mockImplementation(async () => {
+      expect(mocks.audit).not.toHaveBeenCalled();
+      return { ok, message: 'conflicto' };
+    });
+    if (!ok) {
+      await expect(state().confirmImportHistorico()).rejects.toThrow('conflicto');
+      expect(mocks.audit).not.toHaveBeenCalled();
+      expect(state().pendingHistoricoImport).not.toBeNull();
+    } else {
+      await state().confirmImportHistorico();
+      expect(mocks.audit).toHaveBeenCalledTimes(2);
+      expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ entityId: original.id, action: 'status_changed' }));
+      expect(mocks.audit).toHaveBeenCalledWith(expect.objectContaining({ entityId: added.id, action: 'created' }));
+      expect(state().pendingHistoricoImport).toBeNull();
+    }
+  });
 });
