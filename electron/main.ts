@@ -511,6 +511,7 @@ if (!app.requestSingleInstanceLock()) {
     // Al actualizar, las otras instancias podrán solicitar su propio cierre
     // ordenado (formularios y cierre SQLite) sin matar procesos.
     try {
+      let frozenPeerWindow: BrowserWindow | null = null;
       const unregisterLocalPeer = await startLocalInstanceUpdateListener(
         async () => {
           const window = BrowserWindow.getAllWindows().find((candidate) => candidate !== startupSplashWindow && candidate !== shutdownWindow && !candidate.isDestroyed());
@@ -525,8 +526,14 @@ if (!app.requestSingleInstanceLock()) {
           const window = BrowserWindow.getAllWindows().find((candidate) => candidate !== startupSplashWindow && candidate !== shutdownWindow && !candidate.isDestroyed());
           if (!window || window.webContents.isDestroyed()) return false;
           try {
+            window.setEnabled(false);
+            frozenPeerWindow = window;
             return (await window.webContents.executeJavaScript('window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false', true)) === true;
           } catch { return false; }
+        },
+        () => {
+          if (frozenPeerWindow && !frozenPeerWindow.isDestroyed()) frozenPeerWindow.setEnabled(true);
+          frozenPeerWindow = null;
         },
       );
       app.on('will-quit', unregisterLocalPeer);
