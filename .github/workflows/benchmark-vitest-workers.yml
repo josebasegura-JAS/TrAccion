@@ -1,0 +1,86 @@
+name: Benchmark Vitest workers
+on:
+  pull_request:
+    branches: [refactor/sqlite-engine-isolation]
+    paths:
+      - '.github/workflows/benchmark-vitest-workers.yml'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  benchmark:
+    if: github.event_name == 'pull_request' || github.ref_name == 'refactor/sqlite-engine-isolation'
+    runs-on: windows-latest
+    timeout-minutes: 30
+    strategy:
+      fail-fast: false
+      matrix:
+        order: ['3,4,5', '4,5,3', '5,3,4']
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-node@v4
+        with:
+          node-version: '24'
+          cache: npm
+      - name: Instalar dependencias
+        shell: pwsh
+        env:
+          ELECTRON_SKIP_BINARY_DOWNLOAD: '1'
+        run: npm ci --include=dev --prefer-offline --no-audit --no-fund
+      - name: Comprobar ABI y recursos
+        shell: pwsh
+        run: |
+          node -e "const db=new (require('better-sqlite3'))(':memory:'); console.log(db.prepare('select sqlite_version() as version').get());db.close()"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          node -e "const os=require('node:os');console.log(JSON.stringify({node:process.version,cpu:os.cpus().length,parallelism:os.availableParallelism(),ramBytes:os.totalmem(),platform:os.platform(),arch:os.arch()}))"
+      - name: Comparar suite completa con cobertura
+        shell: pwsh
+        env:
+          BENCH_ORDER: ${{ matrix.order }}
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $root = Join-Path $PWD 'benchmark-results'
+          New-Item -ItemType Directory -Force -Path $root | Out-Null
+          $results = @()
+          foreach ($count in $env:BENCH_ORDER.Split(',')) {
+            $dest = Join-Path $root "workers-$count"
+            New-Item -ItemType Directory -Force -Path $dest | Out-Null
+            # Usar la misma configuración, reporter y cobertura que CI.
+            $timer = [System.Diagnostics.Stopwatch]::StartNew()
+            & node node_modules/vitest/vitest.mjs run --fileParallelism "--maxWorkers=$count" "--minWorkers=$count" --coverage --reporter=default --reporter=json "--outputFile=$dest/vitest.json" "--coverage.reportsDirectory=$dest/coverage"
+            $code = $LASTEXITCODE
+            $timer.Stop()
+            $seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2)
+            if ($code -ne 0) { throw "Vitest falló con $count workers (código $code)" }
+            $report = Get-Content (Join-Path $dest 'vitest.json') -Raw | ConvertFrom-Json
+            $coverage = (Get-Content (Join-Path $dest 'coverage/coverage-summary.json') -Raw | ConvertFrom-Json).total
+            $result = [ordered]@{
+              workers = [int]$count
+              seconds = $seconds
+              tests = $report.numTotalTests
+              passed = $report.numPassedTests
+              failed = $report.numFailedTests
+              pending = $report.numPendingTests
+              suites = $report.numTotalTestSuites
+              lines = $coverage.lines.pct
+              functions = $coverage.functions.pct
+              branches = $coverage.branches.pct
+              statements = $coverage.statements.pct
+            }
+            $results += [pscustomobject]$result
+            ConvertTo-Json -InputObject @($results) -Depth 4 | Set-Content (Join-Path $root 'results.json')
+            if ($report.numTotalTests -ne 2244 -or $report.numPassedTests -ne 2244 -or $report.numFailedTests -ne 0 -or $report.numPendingTests -ne 0 -or $report.numTotalTestSuites -ne 332) {
+              throw "La suite no coincide con la referencia T11B.3"
+            }
+          }
+          $results | Format-Table -AutoSize | Out-String | Write-Host
+          '### Comparación Vitest — orden ' + $env:BENCH_ORDER >> $env:GITHUB_STEP_SUMMARY
+          $results | ConvertTo-Json -Depth 4 >> $env:GITHUB_STEP_SUMMARY
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: benchmark-workers-${{ strategy.job-index }}
+          path: benchmark-results
+          retention-days: 14
