@@ -114,7 +114,7 @@ export function useSharedRecordLock({
 }: SharedRecordLockParams): SharedRecordLockState {
   const [snapshot, setSnapshot] = useState<{ payload: TraccionRecordLockPayload | null; state: SharedRecordLockState }>({ payload: null, state: idleState });
   const lockPayload = useMemo(
-    () => (recordId ? { module, recordId } : null),
+    () => (enabled && recordId ? { module, recordId } : null),
     [module, recordId, enabled],
   );
 
