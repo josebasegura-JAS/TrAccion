@@ -300,4 +300,11 @@ describe('arranque del proceso principal', () => {
     await boot(...flags);
     expect(mainWindow().options.title).toBe(expected);
   });
+  it('reports a renderer crash in production as well as tests', async () => {
+    await boot();
+    const handler = mainWindow().webContents.on.mock.calls.find(call => call[0] === 'render-process-gone')?.[1];
+    expect(handler).toBeTypeOf('function');
+    handler({}, { reason: 'crashed' });
+    expect(mocks.showErrorBox).toHaveBeenCalledWith(expect.stringContaining('Error de interfaz'), expect.stringContaining('crashed'));
+  });
 });
