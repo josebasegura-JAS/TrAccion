@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { getSqliteStatus } from '../sqlitePersistence.js';
+import { getSqliteStatus } from '../sqlitePersistenceFacade.js';
 
 export type ConditionalJsonRecord = {
   id: string;
