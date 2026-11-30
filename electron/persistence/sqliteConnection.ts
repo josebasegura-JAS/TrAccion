@@ -12,6 +12,8 @@ const require = createRequire(import.meta.url);
 
 export interface OpenSqliteDatabaseOptions {
   busyTimeoutMs: number;
+  /** Conexión de operación sobre una base ya activada; nunca crear ni migrar aquí. */
+  existingActiveDatabase?: boolean;
 }
 
 export function openSqliteDatabase(
@@ -20,7 +22,7 @@ export function openSqliteDatabase(
 ): Database {
   assertSqliteProcessAccess();
   const BetterSqlite3 = require('better-sqlite3') as DatabaseConstructor;
-  const db = new BetterSqlite3(databasePath);
+  const db = new BetterSqlite3(databasePath, { fileMustExist: options.existingActiveDatabase === true });
   try {
     db.pragma(`busy_timeout = ${options.busyTimeoutMs}`);
     // En carpetas SMB/WAL se han observado corrupciones con varias instancias.
@@ -45,8 +47,14 @@ export function openSqliteDatabase(
       );
     }
   
-    applyMigrations(db);
-    pruneLocalStorageBackups(db);
+    if (options.existingActiveDatabase) {
+      if (existingVersion !== CURRENT_SCHEMA_VERSION) {
+        throw new Error('La base no tiene el esquema activo esperado. Vuelve a conectar TrAcción antes de continuar.');
+      }
+    } else {
+      applyMigrations(db);
+      pruneLocalStorageBackups(db);
+    }
   } catch (error) {
     // Un fallo en PRAGMA, lectura del esquema, migración o mantenimiento no
     // debe dejar el handle nativo abierto (especialmente sobre SMB).
