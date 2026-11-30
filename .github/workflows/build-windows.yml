@@ -252,6 +252,22 @@ jobs:
           $timer.Stop()
           "Dependencias: $([math]::Round($timer.Elapsed.TotalSeconds, 2)) s" >> $env:GITHUB_STEP_SUMMARY
           exit $code
+      - name: Exigir auditoría de producción sin vulnerabilidades altas o críticas
+        shell: pwsh
+        run: |
+          New-Item -ItemType Directory -Force -Path audit-results | Out-Null
+          npm audit --omit=dev --json --audit-level=low > audit-results/npm-production-audit.json
+          $auditCode = $LASTEXITCODE
+          node scripts/report-production-audit.mjs audit-results/npm-production-audit.json $auditCode release
+          exit $LASTEXITCODE
+      - name: Conservar informe de seguridad de distribución
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: TrAccion-auditoria-produccion
+          path: audit-results/npm-production-audit.json
+          if-no-files-found: ignore
+          retention-days: 14
       - name: Verificar Visual Studio C++ antes de empaquetar
         shell: pwsh
         run: |
