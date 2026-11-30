@@ -1,3 +1,4 @@
+import { ChildTerminationUncertain, cleanupAfterChild, terminateTimedOutChild } from './childTermination.js';
 import { spawn } from 'node:child_process';
 import { mkdtemp, rm, writeFile } from 'node:fs/promises';
 import { tmpdir } from 'node:os';
@@ -278,16 +279,19 @@ async function withOutlookDraftTempFiles<T>(
     attachments: attachmentPayload,
   });
 
+  let failure: unknown;
   try {
     await writeFile(payloadPath, serializedPayload, 'utf8');
     await writeFile(scriptPath, buildScript(payloadPath), 'utf8');
     return await runScript(scriptPath);
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    await rm(tempRoot, { force: true, recursive: true });
+    await cleanupAfterChild(failure, () => rm(tempRoot, { force: true, recursive: true }));
   }
 }
 
-class OutlookDraftTimeoutError extends Error {}
 
 async function runOutlookPowerShell(payload: OutlookDraftPayload): Promise<void> {
   await withOutlookDraftTempFiles(
@@ -309,8 +313,7 @@ async function runOutlookPowerShell(payload: OutlookDraftPayload): Promise<void>
             return;
           }
           settled = true;
-          child.kill();
-          reject(new OutlookDraftTimeoutError('Outlook no respondió al intentar crear el borrador. Comprueba Outlook antes de repetir.'));
+          reject(terminateTimedOutChild(child, 'Outlook no respondió al intentar crear el borrador. Comprueba Outlook antes de repetir.'));
         }, 15_000);
 
         child.stdout.on('data', (chunk: Buffer) => {
@@ -358,8 +361,7 @@ async function runOutlookVbs(payload: OutlookDraftPayload): Promise<void> {
       const cscript = existsSync(wow64) ? wow64 : path.join(root, 'System32', 'cscript.exe');
       const child = spawn(cscript, ['//NoLogo', scriptPath], { windowsHide: true });
       const timer = setTimeout(() => {
-        try { child.kill(); } catch { /* no terminar Outlook */ }
-        reject(new Error('Outlook no respondió al crear el borrador mediante VBS. Comprueba Outlook antes de repetir.'));
+        reject(terminateTimedOutChild(child, 'Outlook no respondió al crear el borrador mediante VBS. Comprueba Outlook antes de repetir.'));
       }, 15_000);
       let stderr = '';
       let stdout = '';
@@ -399,12 +401,16 @@ async function withOutlookCalendarTempFiles<T>(
   const scriptPath = path.join(tempRoot, `${randomUUID()}.ps1`);
   const serializedPayload = JSON.stringify(payload);
 
+  let failure: unknown;
   try {
     await writeFile(payloadPath, serializedPayload, 'utf8');
     await writeFile(scriptPath, buildScript(payloadPath), 'utf8');
     return await runScript(scriptPath);
+  } catch (error) {
+    failure = error;
+    throw error;
   } finally {
-    await rm(tempRoot, { force: true, recursive: true });
+    await cleanupAfterChild(failure, () => rm(tempRoot, { force: true, recursive: true }));
   }
 }
 
@@ -424,8 +430,7 @@ async function runOutlookCalendarPowerShell(payload: OutlookCalendarPayload): Pr
           return;
         }
         settled = true;
-        child.kill();
-        reject(new Error('Outlook no respondió al intentar crear la cita.'));
+        reject(terminateTimedOutChild(child, 'Outlook no respondió al intentar crear la cita.'));
       }, 15_000);
 
       child.stdout.on('data', (chunk: Buffer) => {
@@ -499,7 +504,7 @@ export async function createOutlookDraft(payload: unknown): Promise<OutlookDraft
     await runOutlookPowerShell(safePayload);
     return { ok: true, message: 'Borrador creado en Outlook.' };
   } catch (powerShellError) {
-    if (powerShellError instanceof OutlookDraftTimeoutError) return { ok: false, message: powerShellError.message };
+    if (powerShellError instanceof ChildTerminationUncertain) return { ok: false, message: powerShellError.message };
     try {
       await runOutlookVbs(safePayload);
       return { ok: true, message: 'Borrador creado en Outlook.' };

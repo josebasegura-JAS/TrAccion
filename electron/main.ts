@@ -98,9 +98,13 @@ async function rendererAllowsAppClose(mainWindow: BrowserWindow): Promise<boolea
   if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isCrashed()) return true;
   try {
     const approved: unknown = await mainWindow.webContents.executeJavaScript(
-      'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : true',
+      'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : null',
       true,
     );
+    if (approved === null) {
+      const answer = await dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Cerrar TrAcción', message: 'No se puede comprobar si hay cambios sin guardar. ¿Desea cerrar de todos modos?', buttons: ['Cancelar', 'Cerrar'], defaultId: 0, cancelId: 0 });
+      return answer.response === 1;
+    }
     return approved === true;
   } catch (error) {
     console.warn('No se ha podido consultar el estado de cambios sin guardar antes del cierre.', error);
@@ -507,6 +511,7 @@ if (!app.requestSingleInstanceLock()) {
     // Al actualizar, las otras instancias podrán solicitar su propio cierre
     // ordenado (formularios y cierre SQLite) sin matar procesos.
     try {
+      let frozenPeerWindow: BrowserWindow | null = null;
       const unregisterLocalPeer = await startLocalInstanceUpdateListener(
         async () => {
           const window = BrowserWindow.getAllWindows().find((candidate) => candidate !== startupSplashWindow && candidate !== shutdownWindow && !candidate.isDestroyed());
@@ -521,8 +526,14 @@ if (!app.requestSingleInstanceLock()) {
           const window = BrowserWindow.getAllWindows().find((candidate) => candidate !== startupSplashWindow && candidate !== shutdownWindow && !candidate.isDestroyed());
           if (!window || window.webContents.isDestroyed()) return false;
           try {
+            window.setEnabled(false);
+            frozenPeerWindow = window;
             return (await window.webContents.executeJavaScript('window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false', true)) === true;
           } catch { return false; }
+        },
+        () => {
+          if (frozenPeerWindow && !frozenPeerWindow.isDestroyed()) frozenPeerWindow.setEnabled(true);
+          frozenPeerWindow = null;
         },
       );
       app.on('will-quit', unregisterLocalPeer);

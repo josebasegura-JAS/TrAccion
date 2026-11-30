@@ -18,7 +18,7 @@ const mocks = vi.hoisted(() => {
     read: vi.fn(async () => { throw Object.assign(new Error('missing'), { code: 'ENOENT' }); }),
     write: vi.fn(async () => undefined),
     close: vi.fn(async () => ({ totalMs: 1, vacuumMs: 0, shutdownBackupMs: 0, closeDatabaseMs: 1 })),
-    destroy: vi.fn(), showErrorBox: vi.fn(),
+    destroy: vi.fn(), showErrorBox: vi.fn(), showMessageBox: vi.fn(async () => ({ response: 0 })),
   };
 });
 vi.mock('electron', () => ({
@@ -34,7 +34,7 @@ vi.mock('electron', () => ({
     destroy() { mocks.destroy(); }
   }, { fromWebContents: mocks.fromWindow, getAllWindows: mocks.windows }),
   ipcMain: { handle: (name: string, handler: (event: unknown, payload?: unknown) => unknown) => mocks.handlers.set(name, handler) },
-  Menu: {}, utilityProcess: {}, dialog: { showErrorBox: mocks.showErrorBox },
+  Menu: {}, utilityProcess: {}, dialog: { showErrorBox: mocks.showErrorBox, showMessageBox: mocks.showMessageBox },
 }));
 vi.mock('node:fs/promises', () => ({ readFile: mocks.read, writeFile: mocks.write }));
 // main consume la fachada, no el backend histórico. Las pruebas del
@@ -282,4 +282,13 @@ describe('admisión al arranque', () => {
     expect(mocks.ready).not.toHaveBeenCalled();
     expect(mocks.events.has('before-quit')).toBe(false);
   });
+});
+
+it('G6 requires native consent if live renderer has no close guard', async () => {
+  mocks.execute.mockResolvedValueOnce(null);
+  mocks.showMessageBox.mockResolvedValueOnce({ response: 0 });
+  expect(beforeQuit()).toHaveBeenCalledTimes(1);
+  await vi.runAllTimersAsync();
+  expect(mocks.showMessageBox).toHaveBeenCalledTimes(1);
+  expect(mocks.quit).not.toHaveBeenCalled();
 });
