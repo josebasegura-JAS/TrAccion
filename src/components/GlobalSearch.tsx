@@ -201,9 +201,10 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
   }, [isOpen, selectedResult]);
   useEffect(() => {
     if (!isOpen) return;
+    const trigger = triggerRef.current;
     previousFocus.current = document.activeElement instanceof HTMLElement ? document.activeElement : null;
     inputRef.current?.focus();
-    return () => { const previous = previousFocus.current; if (previous?.isConnected) previous.focus(); else triggerRef.current?.focus(); };
+    return () => { const previous = previousFocus.current; if (previous?.isConnected) previous.focus(); else trigger?.focus(); };
   }, [isOpen]);
 
   useEffect(() => {
