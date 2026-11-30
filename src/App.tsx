@@ -184,6 +184,10 @@ export function App() {
   }, []);
   useEffect(() => { setActiveSyncView(activeView); }, [activeView]);
   const navigationStartedAtRef = useRef<{ view: AppView; startedAt: number } | null>(null);
+  const navigationInFlight = useRef(false);
+  const activeViewRef = useRef<AppView>('dashboard');
+  const pendingNavigationRef = useRef<{ view: AppView; target: NavigationTarget | null } | null>(null);
+  const [openingView, setOpeningView] = useState<AppView | null>(null);
   const [navigationTarget, setNavigationTarget] = useState<NavigationTarget | null>(null);
 
   useEffect(() => {
@@ -224,29 +228,46 @@ export function App() {
     };
   }, [confirm]);
 
-  const changeActiveView = async (view: AppView): Promise<void> => {
-    const nextView = resolveActiveViewForNavigation(view);
-    if (nextView === activeView) return;
-    if (hasDirtyEditors()) {
-      const shouldLeave = await confirm('Hay cambios sin guardar en el formulario abierto. Si cambia de módulo ahora, el borrador se conservará para poder recuperarlo. ¿Desea continuar?', { title: 'Cambios sin guardar', confirmLabel: 'Cambiar de módulo', cancelLabel: 'Seguir editando' });
-      if (!shouldLeave) return;
-    }
-    // No mostrar un módulo invalidado antes de aplicar los cambios del otro equipo.
-    // Si falla la recarga, no permitir entrar con datos obsoletos.
-    setActiveSyncView(nextView);
-    try {
-      await flushPendingModuleChangesBeforeNavigation(nextView);
-    } catch (error) {
-      setActiveSyncView(activeView);
-      console.warn('No se ha podido actualizar el módulo antes de abrirlo.', error);
-      await confirm(
-        'No se ha podido actualizar este módulo desde la base compartida. Se mantiene la pantalla anterior para evitar trabajar con datos desactualizados. Comprueba la conexión y vuelve a intentarlo.',
-        { title: 'Actualización pendiente', confirmLabel: 'Entendido', cancelLabel: 'Cerrar' },
-      );
+  const changeActiveView = async (view: AppView, target: NavigationTarget | null = null): Promise<void> => {
+    if (navigationInFlight.current) {
+      pendingNavigationRef.current = { view, target };
       return;
     }
-    navigationStartedAtRef.current = { view: nextView, startedAt: performance.now() };
-    setActiveView(nextView);
+    const previousView = activeViewRef.current;
+    const nextView = resolveActiveViewForNavigation(view);
+    if (nextView === previousView) { setNavigationTarget(target); return; }
+    navigationInFlight.current = true;
+    try {
+      if (hasDirtyEditors()) {
+        const shouldLeave = await confirm('Hay cambios sin guardar en el formulario abierto. Si cambia de módulo ahora, el borrador se conservará para poder recuperarlo. ¿Desea continuar?', { title: 'Cambios sin guardar', confirmLabel: 'Cambiar de módulo', cancelLabel: 'Seguir editando' });
+        if (!shouldLeave) { pendingNavigationRef.current = null; return; }
+      }
+      setOpeningView(nextView);
+      setActiveSyncView(nextView);
+      try {
+        await flushPendingModuleChangesBeforeNavigation(nextView);
+      } catch (error) {
+        pendingNavigationRef.current = null;
+        setActiveSyncView(previousView);
+        setOpeningView(null);
+        console.warn('No se ha podido actualizar el módulo antes de abrirlo.', error);
+        await confirm(
+          'No se ha podido actualizar este módulo desde la base compartida. Se mantiene la pantalla anterior para evitar trabajar con datos desactualizados. Comprueba la conexión y vuelve a intentarlo.',
+          { title: 'Actualización pendiente', confirmLabel: 'Entendido', cancelLabel: 'Cerrar' },
+        );
+        return;
+      }
+      navigationStartedAtRef.current = { view: nextView, startedAt: performance.now() };
+      setNavigationTarget(target);
+      activeViewRef.current = nextView;
+      setActiveView(nextView);
+    } finally {
+      navigationInFlight.current = false;
+      setOpeningView(null);
+      const pending = pendingNavigationRef.current;
+      pendingNavigationRef.current = null;
+      if (pending) void changeActiveView(pending.view, pending.target);
+    }
   };
 
   useEffect(() => {
@@ -263,10 +284,8 @@ export function App() {
     return () => { cancelled = true; };
   }, [activeView]);
 
-  const resetToDashboard = (): void => window.location.reload();
   const handleDashboardOpenRecord = (target: { view: AppView; recordId?: string; pointId?: string; responsibleFilter?: string }) => {
-    setNavigationTarget({ ...target, nonce: Date.now() });
-    void changeActiveView(target.view);
+    void changeActiveView(target.view, { ...target, nonce: Date.now() });
   };
 
   return (
@@ -278,7 +297,7 @@ export function App() {
     <AppShellErrorBoundary>
       <TooltipLayer /><AppUpdateChecker />
       <div className="app-shell">
-        <Sidebar activeView={activeView} onDashboardReset={resetToDashboard} onViewChange={(view) => { setNavigationTarget(null); void changeActiveView(view); }} />
+        <Sidebar activeView={activeView} onViewChange={(view) => { void changeActiveView(view); }} />
         <div className="app-shell__main">
           <Header activeView={activeView} onViewChange={handleDashboardOpenRecord} />
           <main className={`app-shell__content ${activeView === 'dashboard' ? 'app-shell__content--dashboard' : ''}`}>
@@ -286,6 +305,7 @@ export function App() {
               <SqliteBusyRestartBanner />
               <SqliteReadOnlyBanner onGoToAjustes={() => void changeActiveView('ajustes')} />
               <PersistenceErrorBanner onGoToAjustes={() => void changeActiveView('ajustes')} />
+              {openingView && <div role="status" aria-live="polite" className="sticky top-0 z-30 rounded-lg border border-sky-400/30 bg-slate-950/95 px-3 py-2 text-sm text-sky-100">Abriendo módulo… {moduleLoadingLabels[openingView]?.replace('Cargando ', '').replace('...', '') ?? 'Inicio'}</div>}
               <GlobalBusyIndicator />
               <BackgroundActivityIndicator />
               <ModuleErrorBoundary activeView={activeView}>
