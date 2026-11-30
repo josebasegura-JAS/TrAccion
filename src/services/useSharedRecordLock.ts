@@ -104,7 +104,7 @@ function stateFromResult(result: TraccionRecordLockResult): SharedRecordLockStat
     };
   }
 
-  return idleState;
+  return hiddenWaitingForSharedDatabaseState();
 }
 
 export function useSharedRecordLock({
@@ -112,23 +112,29 @@ export function useSharedRecordLock({
   recordId,
   enabled,
 }: SharedRecordLockParams): SharedRecordLockState {
-  const [state, setState] = useState<SharedRecordLockState>(idleState);
+  const [snapshot, setSnapshot] = useState<{ payload: TraccionRecordLockPayload | null; state: SharedRecordLockState }>({ payload: null, state: idleState });
   const lockPayload = useMemo(
     () => (recordId ? { module, recordId } : null),
     [module, recordId],
   );
 
   useEffect(() => {
+    const setState = (next: SharedRecordLockState | ((current: SharedRecordLockState) => SharedRecordLockState)) => {
+      setSnapshot(previous => ({ payload: lockPayload, state: typeof next === 'function' ? next(previous.payload === lockPayload ? previous.state : hiddenWaitingForSharedDatabaseState()) : next }));
+    };
     if (!enabled || !lockPayload) {
       setState(idleState);
       return undefined;
     }
 
+    setState(hiddenWaitingForSharedDatabaseState());
     let cancelled = false;
     let acquired = false;
     const activeLockKey = `${lockPayload.module}:${lockPayload.recordId}`;
     const precedingCleanup = pendingLockCleanup.get(activeLockKey) ?? Promise.resolve();
     const pendingAcquisitions = new Set<Promise<void>>();
+    let heartbeatInFlight: Promise<void> | null = null;
+    let lastConfirmedAt = 0;
 
     const setAcquired = (nextAcquired: boolean): void => {
       if (acquired === nextAcquired) {
@@ -225,6 +231,7 @@ export function useSharedRecordLock({
 
       clearTemporaryLockTimers();
       clearPersistenceBusy(lockBusyKey, 'Operación de bloqueo finalizada.', feedbackVisibility);
+      if (result.status === 'acquired') lastConfirmedAt = performance.now();
       setAcquired(result.status === 'acquired');
       setState(stateFromResult(result));
     };
@@ -296,10 +303,18 @@ export function useSharedRecordLock({
         return;
       }
 
-      window.traccion
+      if (heartbeatInFlight) {
+        // Una renovación atascada no puede mantener editable un lease indefinidamente.
+        if (performance.now() - lastConfirmedAt >= 40_000) {
+          setAcquired(false);
+          setState({ status: 'error', lockedBy: null, message: 'Modo consulta — Renovación del bloqueo no confirmada.', isReadOnly: true });
+        }
+        return;
+      }
+      heartbeatInFlight = window.traccion
         .heartbeatRecordLock(activeLockPayload)
         .then((result) => {
-          if (cancelled) {
+          if (cancelled || !acquired) {
             return;
           }
 
@@ -323,7 +338,7 @@ export function useSharedRecordLock({
           applyResult(result, 'silent');
         })
         .catch((error: unknown) => {
-          if (cancelled) {
+          if (cancelled || !acquired) {
             return;
           }
 
@@ -352,7 +367,7 @@ export function useSharedRecordLock({
             message: `Modo consulta — ${message} Edición bloqueada para evitar conflictos multiusuario.`,
             isReadOnly: true,
           });
-        });
+        }).finally(() => { heartbeatInFlight = null; });
     }, HEARTBEAT_MS);
 
     return () => {
@@ -365,8 +380,9 @@ export function useSharedRecordLock({
       const olderCleanup = pendingLockCleanup.get(activeLockKey);
       const cleanup = (async () => {
         if (olderCleanup) await olderCleanup.catch(() => undefined);
-        await Promise.allSettled([...pendingAcquisitions]);
-        if (acquired) {
+        const hadHeartbeat = heartbeatInFlight !== null;
+        await Promise.allSettled([...pendingAcquisitions, ...(heartbeatInFlight ? [heartbeatInFlight] : [])]);
+        if (acquired || hadHeartbeat) {
           setAcquired(false);
           try {
             await traccionApi.releaseRecordLock?.(activeLockPayload);
@@ -384,5 +400,6 @@ export function useSharedRecordLock({
     };
   }, [enabled, lockPayload]);
 
-  return state;
+  if (!enabled || !lockPayload) return idleState;
+  return snapshot.payload === lockPayload ? snapshot.state : hiddenWaitingForSharedDatabaseState();
 }
