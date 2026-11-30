@@ -100,7 +100,7 @@ function updateSqliteRecordMetadata(key: string, updatedAt: string | null): void
 
 export function applyConfirmedPersistedRecord(key: string, value: string, updatedAt: string): void {
   if (!isPersistedStorageKey(key)) return;
-  window.localStorage.setItem(key, value);
+  writeRendererStorageCache(key, value, 'sqlite');
   updateSqliteRecordMetadata(key, updatedAt);
 }
 
@@ -301,7 +301,7 @@ export async function writeSharedStorageItemAsync(
     return { ok: false, message, updatedAt: null };
   }
 
-  const previousValue = window.localStorage.getItem(key);
+  const previousValue = getRendererStorageCacheValue(key);
   const now = new Date();
   emitPersistenceFeedback({
     kind: 'saving',
@@ -431,7 +431,7 @@ export async function writeSharedStorageItemsAtomicallyAsync(
         ...record,
         expectedUpdatedAt: await resolveExpectedUpdatedAtForWrite(
           record.key,
-          window.localStorage.getItem(record.key),
+          getRendererStorageCacheValue(record.key),
         ),
       })),
     );
