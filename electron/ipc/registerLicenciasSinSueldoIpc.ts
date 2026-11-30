@@ -1,3 +1,4 @@
+import { assertConfiguredTemplate } from './configuredPathPolicy.js';
 /**
  * Módulo Licencias sin sueldo, incluyendo selección/lectura de su plantilla Word.
  * Extraído de main.ts como parte de la división de registerIpcHandlers()
@@ -47,6 +48,7 @@ export function registerLicenciasSinSueldoIpc(): void {
   });
   ipcMain.handle('licencias-sin-sueldo:read-template', async (_event, filePath: string) => {
     assertDocxPath(filePath);
+    await assertConfiguredTemplate(filePath, ["rutaPlantillaLicenciaSinSueldo","rutaPlantillaDenegacionLicenciaSinSueldo"]);
     const fileBuffer = await readFile(filePath);
     return fileBuffer.buffer.slice(
       fileBuffer.byteOffset,
@@ -72,6 +74,7 @@ export function registerLicenciasSinSueldoIpc(): void {
   });
   ipcMain.handle('excedencia:read-template', async (_event, filePath: string) => {
     assertDocxPath(filePath);
+    await assertConfiguredTemplate(filePath, ['rutaPlantillaExcedencia', 'rutaPlantillaProrrogaExcedencia']);
     const fileBuffer = await readFile(filePath);
     return fileBuffer.buffer.slice(
       fileBuffer.byteOffset,
