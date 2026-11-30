@@ -31,7 +31,7 @@ vi.mock('electron', () => ({
     focus = vi.fn();
     webContents = {
       on: vi.fn(), once: vi.fn(), executeJavaScript: vi.fn(async () => true),
-      setWindowOpenHandler: vi.fn(), send: vi.fn(), isDestroyed: () => false,
+      setWindowOpenHandler: vi.fn(), send: vi.fn(), isDestroyed: () => false, isCrashed: () => false,
       session: { on: mocks.sessionOn, removeListener: mocks.sessionRemove },
     };
     constructor(public options: { title: string; show: boolean }) { mocks.windows.push(this); }
