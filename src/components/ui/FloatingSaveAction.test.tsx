@@ -106,7 +106,7 @@ describe('FloatingSaveAction', () => {
     document.body.appendChild(table);
     await act(async () => { table.appendChild(document.createElement('span')); });
     expect(measure).toHaveBeenCalledTimes(calls);
-    act(() => notify([{ target: anchor, isIntersecting: false, intersectionRect: offscreenRect } as IntersectionObserverEntry], {} as IntersectionObserver));
+    act(() => notify([{ target: anchor, isIntersecting: false, intersectionRect: offscreenRect, boundingClientRect: offscreenRect, rootBounds: null, intersectionRatio: 0, time: 0 }], {} as IntersectionObserver));
     expect(screen.getByRole('button', { name: 'Guardar cambios' })).toBeInTheDocument();
     rendered.unmount();
     expect(disconnect).toHaveBeenCalled();
