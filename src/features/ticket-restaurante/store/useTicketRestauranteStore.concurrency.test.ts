@@ -831,3 +831,19 @@ describe('useTicketRestauranteStore — manutenciones con repositorio SQLite sim
     expect(result.message).toContain('No se ha encontrado');
   });
 });
+
+describe('G5 expense identity', () => {
+  it('rejects duplicate expense dates across imputation months and generates new identity after removal', async () => {
+    Object.defineProperty(window, 'traccion', { configurable: true, value: undefined });
+    useTicketRestauranteStore.setState({ manutenciones: [] });
+    const draft = { empleado: '00012', nombreApellidos: 'Ana García', fechaGasto: '2026-06-01', origen: 'Manual' as const, afectaTicket: true, imputacionYear: 2026, imputacionMonth: 6 };
+    expect((await useTicketRestauranteStore.getState().saveManutenciones([draft])).ok).toBe(true);
+    const first = useTicketRestauranteStore.getState().manutenciones[0];
+    const conflict = await useTicketRestauranteStore.getState().saveManutenciones([{ ...draft, empleado: '12', imputacionMonth: 7 }]);
+    expect(conflict.ok).toBe(false);
+    expect(useTicketRestauranteStore.getState().manutenciones).toHaveLength(1);
+    expect((await useTicketRestauranteStore.getState().removeManutencion(first.id)).ok).toBe(true);
+    expect((await useTicketRestauranteStore.getState().saveManutenciones([draft])).ok).toBe(true);
+    expect(useTicketRestauranteStore.getState().manutenciones.filter(row => !row.deletedAt)[0].id).not.toBe(first.id);
+  });
+});
