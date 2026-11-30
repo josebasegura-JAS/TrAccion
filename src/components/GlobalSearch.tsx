@@ -236,6 +236,9 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
 
   const applySearch = (nextQuery: string) => {
     setQuery(nextQuery);
+    setModuleFilter(ALL_MODULES_FILTER);
+    setYearFilter(ALL_YEARS_FILTER);
+    setOnlyOpen(false);
     setIsOpen(true);
     inputRef.current?.focus();
   };
@@ -257,6 +260,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
   const handleResultClick = (result: GlobalSearchResult) => {
     rememberSearch(query);
 
+    if (query !== debouncedQuery) return;
     onNavigate({ view: result.moduleView, recordId: result.recordId });
     setIsOpen(false);
   };
@@ -305,7 +309,7 @@ export function GlobalSearch({ onNavigate }: GlobalSearchProps) {
                   if (query !== debouncedQuery || visibleResults.length === 0) return;
                   if (event.key === 'ArrowDown' || event.key === 'ArrowUp') {
                     event.preventDefault();
-                    setSelectedIndex(index => Math.max(0, Math.min(visibleResults.length - 1, index + (event.key === 'ArrowDown' ? 1 : -1))));
+                    setSelectedIndex(index => Math.max(0, Math.min(visibleResults.length - 1, Math.min(index, visibleResults.length - 1) + (event.key === 'ArrowDown' ? 1 : -1))));
                   } else if (event.key === 'Enter' && selectedResult) {
                     event.preventDefault();
                     handleResultClick(selectedResult);
