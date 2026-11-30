@@ -9,6 +9,7 @@ vi.mock('./multiuserPerformanceDiagnostics.js', () => ({ ingestMultiuserMetricSa
 
 class FakeChild extends EventEmitter {
   postMessage = vi.fn();
+  kill = vi.fn(() => true);
   send(message: unknown) { this.emit('message', message); }
   exit(code: number) { this.emit('exit', code); }
 }
@@ -43,6 +44,8 @@ describe('T1: supervisor del proceso SQLite', () => {
     const failure = expect(engine.callExtra('write', [])).rejects.toThrow('no confirmó su arranque');
     await vi.advanceTimersByTimeAsync(15_000);
     await failure;
+    expect(child.kill).toHaveBeenCalledTimes(1);
+    expect(engine.hasExited()).toBe(false);
     child.send({ kind: 'engine:ready' });
     await expect(engine.callExtra('write', [])).rejects.toThrow('no confirmó su arranque');
     expect(child.postMessage).not.toHaveBeenCalled();
