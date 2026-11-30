@@ -53,7 +53,7 @@ jobs:
             New-Item -ItemType Directory -Force -Path $dest | Out-Null
             $env:PLAYWRIGHT_JSON_OUTPUT_FILE = Join-Path $dest 'playwright.json'
             $timer = [System.Diagnostics.Stopwatch]::StartNew()
-            & npx --no-install playwright test -c playwright.electron.config.ts "--workers=$count" --reporter=list,json "--output=$dest/test-results"
+            & node node_modules/@playwright/test/cli.js test -c playwright.electron.config.ts "--workers=$count" "--reporter=list,json" "--output=$dest/test-results"
             $code = $LASTEXITCODE
             $timer.Stop()
             $seconds = [math]::Round($timer.Elapsed.TotalSeconds, 2)
