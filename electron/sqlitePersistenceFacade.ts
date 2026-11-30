@@ -134,7 +134,7 @@ export async function closeSqlitePersistence(): Promise<legacy.ShutdownPerforman
         shutdownBackupPrepareMs: 0, shutdownBackupJsonMs: 0, shutdownBackupLocalSqliteMs: 0,
         shutdownBackupSharedSqliteMs: 0, shutdownBackupDailySqliteMs: 0 };
     }
-    if (!instance || uncertainOperation) throw new Error('Cierre SQLite no confirmado: propietario activo con resultado incierto.');
+    if (!instance || (uncertainOperation && !(lateHealthConfirmed && instance.getState() === 'idle'))) throw new Error('Cierre SQLite no confirmado: propietario activo con resultado incierto.');
     return await instance.close();
   } catch (error) {
     // Permitir volver a solicitar cierre si posteriormente se confirma exit.
@@ -240,7 +240,10 @@ export const forceReleaseDatabaseLock = route('forceReleaseDatabaseLock');
 export const initializeSqlitePersistence = route('initializeSqlitePersistence');
 export async function checkSqliteHealth(): Promise<legacy.DatabaseHealthCheckResult> {
   if (!isIsolatedEngineEnabled()) return legacy.checkSqliteHealth();
-  if (!unavailable && !recovering && !shutdownFailed) return remote(instance => instance.call('checkSqliteHealth'));
+  if (!unavailable && !recovering && !shutdownFailed) {
+    try { return await remote(instance => instance.call('checkSqliteHealth')); }
+    catch (error) { console.warn('[sqlite-engine] Comprobación de conexión fallida.', error); }
+  }
   const failure = (): legacy.DatabaseHealthCheckResult => ({
     ok: false, status: getSqliteStatus(), checkedAt: new Date().toISOString(),
     message: 'Motor SQLite suspendido. No repitas guardados inciertos; comprueba la incidencia.',
