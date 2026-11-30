@@ -1,7 +1,8 @@
 import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { copyFile } from 'node:fs/promises';
 import Database, { type Database as SqliteDatabase } from 'better-sqlite3';
-import { applyMigrations, CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { createMigratedTestFixture } from './testFixtures.js';
 import { inspectAndEnsureDatabaseIdentity } from './databaseIdentity.js';
 import { getLocalBackupDatabasePath, isSharedSqliteBackupFileName } from './localBackups.js';
 import { tmpdir } from 'node:os';
@@ -47,8 +48,7 @@ let identity: ReturnType<typeof inspectAndEnsureDatabaseIdentity>['identity'];
 beforeAll(() => {
   templateDir = mkdtempSync(path.join(tmpdir(), 'traccion-backup-schema-'));
   templatePath = path.join(templateDir, 'schema.sqlite');
-  const db = new Database(templatePath);
-  try { applyMigrations(db); } finally { db.close(); }
+  createMigratedTestFixture(templatePath);
   identity = inspectAndEnsureDatabaseIdentity(templatePath, { allowLegacyBootstrap: true }).identity;
 });
 afterAll(() => rmSync(templateDir, { recursive: true, force: true }));
