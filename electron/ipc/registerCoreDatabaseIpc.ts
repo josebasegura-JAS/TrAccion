@@ -124,7 +124,7 @@ export function registerCoreDatabaseIpc(): void {
   ipcMain.handle('database:reset-directory', () =>
     enqueueSqliteIpc('database:reset-directory', () => resetSqliteDirectory()),
   );
-  ipcMain.handle('database:get-secondary-backup-directory', () => getSecondaryBackupDirectory());
+  ipcMain.handle('database:get-secondary-backup-directory', () => enqueueSqliteIpc('database:get-secondary-backup-directory', () => getSecondaryBackupDirectory()));
   ipcMain.handle('database:set-secondary-backup-directory', async (event) => {
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {
@@ -139,14 +139,14 @@ export function registerCoreDatabaseIpc(): void {
       return { ok: false, path: null };
     }
 
-    await setSecondaryBackupDirectory(result.filePaths[0]);
+    await enqueueSqliteIpc('database:set-secondary-backup-directory', () => setSecondaryBackupDirectory(result.filePaths[0]));
     return { ok: true, path: result.filePaths[0] };
   });
   ipcMain.handle('database:clear-secondary-backup-directory', async () => {
-    await clearSecondaryBackupDirectory();
+    await enqueueSqliteIpc('database:clear-secondary-backup-directory', () => clearSecondaryBackupDirectory());
     return { ok: true };
   });
-  ipcMain.handle('app-update:get-updates-directory', () => getUpdatesDirectory());
+  ipcMain.handle('app-update:get-updates-directory', () => enqueueSqliteIpc('app-update:get-updates-directory', () => getUpdatesDirectory()));
   ipcMain.handle('app-update:set-updates-directory', async (event) => {
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {
@@ -161,16 +161,16 @@ export function registerCoreDatabaseIpc(): void {
       return { ok: false, path: null };
     }
 
-    await setUpdatesDirectory(result.filePaths[0]);
+    await enqueueSqliteIpc('app-update:set-updates-directory', () => setUpdatesDirectory(result.filePaths[0]));
     return { ok: true, path: result.filePaths[0] };
   });
   ipcMain.handle('app-update:clear-updates-directory', async () => {
-    await clearUpdatesDirectory();
+    await enqueueSqliteIpc('app-update:clear-updates-directory', () => clearUpdatesDirectory());
     return { ok: true };
   });
   ipcMain.handle('app:get-version', () => app.getVersion());
   ipcMain.handle('app-update:check', async () => {
-    const updatesDirectoryPath = await getUpdatesDirectory();
+    const updatesDirectoryPath = await enqueueSqliteIpc('app-update:get-updates-directory', () => getUpdatesDirectory());
     return checkForAppUpdate(app.getVersion(), updatesDirectoryPath);
   });
   let updateRequestPending = false;
@@ -197,7 +197,7 @@ export function registerCoreDatabaseIpc(): void {
       } catch {
         return { ok: false, message: 'No se ha podido verificar el estado de edición. La actualización no continuará.' };
       }
-      const updatesDirectoryPath = await getUpdatesDirectory();
+      const updatesDirectoryPath = await enqueueSqliteIpc('app-update:get-updates-directory', () => getUpdatesDirectory());
       const result = await applyAppUpdate(app.getVersion(), updatesDirectoryPath, async () => {
         if (initiatingWindow.isDestroyed() || initiatingWindow.webContents.isDestroyed()) return false;
         try {
@@ -219,12 +219,12 @@ export function registerCoreDatabaseIpc(): void {
       if (!prepared) updateRequestPending = false;
     }
   });
-  ipcMain.handle('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings());
+  ipcMain.handle('database:get-daily-local-backup-settings', () => enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings()));
   ipcMain.handle('database:set-daily-local-backup-enabled', async (_event, payload: unknown) => {
     const candidate = payload as { enabled?: unknown } | null;
     const enabled = typeof candidate?.enabled === 'boolean' ? candidate.enabled : true;
-    await setDailyLocalBackupEnabled(enabled);
-    return getDailyLocalBackupSettings();
+    await enqueueSqliteIpc('database:set-daily-local-backup-enabled', () => setDailyLocalBackupEnabled(enabled));
+    return enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings());
   });
   ipcMain.handle(
     'database:set-daily-local-backup-retention-days',
@@ -232,8 +232,8 @@ export function registerCoreDatabaseIpc(): void {
       const candidate = payload as { retentionDays?: unknown } | null;
       const retentionDays =
         typeof candidate?.retentionDays === 'number' ? candidate.retentionDays : 7;
-      await setDailyLocalBackupRetentionDays(retentionDays);
-      return getDailyLocalBackupSettings();
+      await enqueueSqliteIpc('database:set-daily-local-backup-retention-days', () => setDailyLocalBackupRetentionDays(retentionDays));
+      return enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings());
     },
   );
   ipcMain.handle('database:set-daily-local-backup-directory', async (event) => {
@@ -247,15 +247,15 @@ export function registerCoreDatabaseIpc(): void {
       : await dialog.showOpenDialog(options);
 
     if (result.canceled || !result.filePaths[0]) {
-      return { ok: false, settings: await getDailyLocalBackupSettings() };
+      return { ok: false, settings: await enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings()) };
     }
 
-    await setDailyLocalBackupDirectory(result.filePaths[0]);
-    return { ok: true, settings: await getDailyLocalBackupSettings() };
+    await enqueueSqliteIpc('database:set-daily-local-backup-directory', () => setDailyLocalBackupDirectory(result.filePaths[0]));
+    return { ok: true, settings: await enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings()) };
   });
   ipcMain.handle('database:clear-daily-local-backup-directory', async () => {
-    await clearDailyLocalBackupDirectory();
-    return getDailyLocalBackupSettings();
+    await enqueueSqliteIpc('database:clear-daily-local-backup-directory', () => clearDailyLocalBackupDirectory());
+    return enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings());
   });
   ipcMain.handle('database:list-local-backups', () =>
     enqueueSqliteIpc('database:list-local-backups', () => listLocalBackups()),
@@ -283,7 +283,7 @@ export function registerCoreDatabaseIpc(): void {
   );
   ipcMain.handle('database:restore-local-backup', (_event, payload: unknown) => {
     if (!payload || typeof payload !== 'object') {
-      return restoreLocalBackup('');
+      return enqueueSqliteIpc('database:restore-local-backup', () => restoreLocalBackup(''));
     }
 
     const candidate = payload as { id?: unknown };
