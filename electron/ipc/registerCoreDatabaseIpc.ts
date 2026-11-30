@@ -179,6 +179,7 @@ export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.
     if (updateRequestPending) return { ok: false, message: 'Ya hay una actualización en preparación.' };
     updateRequestPending = true;
     let prepared = false;
+    let frozenWindow: BrowserWindow | null = null;
     try {
       // Verificar también el editor de la instancia que inicia la actualización.
       // No preparar un .cmd que pueda reemplazar el EXE si aquí hay cambios pendientes.
@@ -201,6 +202,8 @@ export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.
       const result = await applyAppUpdate(app.getVersion(), updatesDirectoryPath, async () => {
         if (initiatingWindow.isDestroyed() || initiatingWindow.webContents.isDestroyed()) return false;
         try {
+          initiatingWindow.setEnabled(false);
+          frozenWindow = initiatingWindow;
           return (await initiatingWindow.webContents.executeJavaScript(
             'window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false', true,
           )) === true;
@@ -216,7 +219,10 @@ export function registerCoreDatabaseIpc(quitAfterUpdate: () => void = () => app.
       }
       return result;
     } finally {
-      if (!prepared) updateRequestPending = false;
+      if (!prepared) {
+        updateRequestPending = false;
+        if (frozenWindow && !frozenWindow.isDestroyed()) frozenWindow.setEnabled(true);
+      }
     }
   });
   ipcMain.handle('database:get-daily-local-backup-settings', () => enqueueSqliteIpc('database:get-daily-local-backup-settings', () => getDailyLocalBackupSettings()));
