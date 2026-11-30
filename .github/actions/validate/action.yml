@@ -84,7 +84,7 @@ runs:
       shell: pwsh
       run: |
         $timer = [System.Diagnostics.Stopwatch]::StartNew()
-        # Ensayo E2: conservar la suite y cobertura, comparar cuatro workers.
+        # T11B.4: conservar cuatro workers tras el benchmark en Windows.
         npm run test:coverage:ci
         $testExitCode = $LASTEXITCODE
         $timer.Stop()
@@ -112,7 +112,9 @@ runs:
     - name: Compilar Electron para las pruebas de escritorio
       if: ${{ inputs.lane == 'electron' }}
       shell: pwsh
-      run: npm run build
+      # Playwright usa el servidor Vite de desarrollo; el build de producción
+      # completo sigue siendo obligatorio en calidad.
+      run: npx --no-install tsc -p electron/tsconfig.json
     # La reconstrucción nativa cambia better-sqlite3 de ABI Node a ABI Electron.
     # Electron corre en un job aislado: nunca compromete las pruebas Vitest.
     - name: Preparar ABI Electron
@@ -122,7 +124,9 @@ runs:
     - name: Ensayo SQLite aislado (base temporal, ABI Electron)
       if: ${{ inputs.lane == 'electron' }}
       shell: pwsh
-      run: npm run test:sqlite-engine:smoke
+      # Reutilizar la compilación del paso anterior, en el mismo job limpio.
+      # El comando npm autónomo conserva su propia compilación.
+      run: npx --no-install electron dist-electron/sqliteEngineSmoke.js
     - name: Todos los tests Electron, incluido Ticket y dos usuarios
       if: ${{ inputs.lane == 'electron' }}
       shell: pwsh
