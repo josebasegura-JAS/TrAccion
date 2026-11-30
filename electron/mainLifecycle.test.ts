@@ -2,7 +2,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 
 const mocks = vi.hoisted(() => {
   const execute = vi.fn<() => Promise<unknown>>(async () => true);
-  const window = { isDestroyed: () => false, webContents: { isDestroyed: () => false, executeJavaScript: execute } };
+  const window = { isDestroyed: () => false, webContents: { isDestroyed: () => false, isCrashed: vi.fn(() => false), executeJavaScript: execute } };
   const handlers = new Map<string, (event: unknown, payload?: unknown) => unknown>();
   const events = new Map<string, (...args: unknown[]) => unknown>();
   const queue = { runningOperation: null as string | null, queuedOperations: 0, timedOut: false };
@@ -78,6 +78,7 @@ beforeEach(async () => {
   mocks.fromWindow.mockReturnValue(mocks.window);
   mocks.windows.mockReturnValue([mocks.window]);
   mocks.execute.mockResolvedValue(true);
+  mocks.window.webContents.isCrashed.mockReturnValue(false);
   mocks.drain.mockReturnValue(true);
   mocks.status.mockReturnValue({ ready: false, phase: 'recovering', isDefaultPath: false });
   mocks.incident.mockReturnValue({ uncertain: [] });
@@ -212,6 +213,18 @@ describe('cierre ordenado del proceso principal', () => {
     expect(mocks.relaunch).not.toHaveBeenCalled();
     expect(mocks.write).toHaveBeenCalledWith(expect.stringContaining('last-incomplete-shutdown-backup.json'), expect.stringContaining('"incompleteDestinations":["daily","secondary"]'), 'utf8');
     expect(mocks.showErrorBox).toHaveBeenCalledWith(expect.stringContaining('Copias adicionales pendientes'), expect.stringContaining('diaria, secundaria'));
+  });
+  it('permite solicitar cierre ordenado si Chromium ha terminado', async () => {
+    mocks.window.webContents.isCrashed.mockReturnValue(true);
+    expect(beforeQuit()).toHaveBeenCalledTimes(1);
+    await vi.runAllTimersAsync();
+    expect(mocks.execute).not.toHaveBeenCalled();
+    expect(mocks.quit).toHaveBeenCalledTimes(1);
+    expect(beforeQuit()).toHaveBeenCalledTimes(1);
+    await vi.dynamicImportSettled();
+    await vi.runAllTimersAsync();
+    expect(mocks.close).toHaveBeenCalledTimes(1);
+    expect(mocks.quit).toHaveBeenCalledTimes(2);
   });
   it('no autoriza el cierre cuando el renderer rechaza la comprobación', async () => {
     mocks.execute.mockRejectedValueOnce(new Error('renderer no disponible'));
