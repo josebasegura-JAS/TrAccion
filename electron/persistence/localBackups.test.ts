@@ -1,4 +1,5 @@
-import { applyMigrations, CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { createMigratedTestFixture } from './testFixtures.js';
 import { inspectAndEnsureDatabaseIdentity } from './databaseIdentity.js';
 import Database from 'better-sqlite3';
 import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
@@ -319,8 +320,7 @@ describe('localBackups', () => {
   it('publica una instantánea nativa verificada y conserva la anterior si falla la identidad o la API', async () => {
     const source = path.join(userDataDir, 'real.sqlite');
     const destination = path.join(userDataDir, 'verified.sqlite');
-    const setup = new Database(source);
-    try { applyMigrations(setup); } finally { setup.close(); }
+    createMigratedTestFixture(source);
     const identity = { ...inspectAndEnsureDatabaseIdentity(source, { allowLegacyBootstrap: true }).identity, schemaVersion: CURRENT_SCHEMA_VERSION };
     const db = new Database(source);
     try {
@@ -364,8 +364,7 @@ describe('localBackups', () => {
   it.each(['ENOSPC', 'EACCES', 'EIO'] as const)('conserva la instantánea verificada ante fallo parcial %s y permite reintentar', async code => {
     const source = path.join(userDataDir, 'source.sqlite');
     const destination = path.join(userDataDir, 'verified.sqlite');
-    const setup = new Database(source);
-    try { applyMigrations(setup); } finally { setup.close(); }
+    createMigratedTestFixture(source);
     const identity = { ...inspectAndEnsureDatabaseIdentity(source, { allowLegacyBootstrap: true }).identity, schemaVersion: CURRENT_SCHEMA_VERSION };
     const db = new Database(source);
     try {
