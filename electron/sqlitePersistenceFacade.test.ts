@@ -194,4 +194,24 @@ describe('Selección exclusiva del motor SQLite', () => {
     expect(mocks.start).toHaveBeenCalledTimes(1);
   });
 
+  it('recovers the same owner after a confirmed shutdown backup failure, only after fresh health succeeds', async () => {
+    vi.stubEnv('TRACCION_SQLITE_ENGINE_EXPERIMENT', '1');
+    const status = { ready: true, phase: 'active', databaseUuid: 'uuid', applicationId: 'traccion', environment: 'test', schemaVersion: 1, path: '/tmp/db/traccion.sqlite' };
+    const close = vi.fn().mockRejectedValueOnce(new Error('SHUTDOWN_BACKUP_FAILED: unable to open database file')).mockResolvedValueOnce({ totalMs: 10 });
+    const call = vi.fn().mockResolvedValueOnce(status)
+      .mockResolvedValueOnce({ ok: false, status: { ...status, ready: false }, checkedAt: '', message: 'offline' })
+      .mockResolvedValueOnce({ ok: true, status, checkedAt: '', message: 'OK' });
+    mocks.start.mockReturnValueOnce({ call, close, exited: new Promise<number>(() => undefined), hasExited: () => false, getState: () => 'idle' });
+    const facade = await import('./sqlitePersistenceFacade.js');
+    await facade.initializeSqlitePersistence();
+    await expect(facade.closeSqlitePersistence()).rejects.toThrow('SHUTDOWN_BACKUP_FAILED');
+    expect((await facade.checkSqliteHealth()).ok).toBe(false);
+    await expect(facade.savePersistedRecordIfUnchanged({ key: 'test', value: '{}', expectedUpdatedAt: null })).rejects.toThrow('no disponible');
+    expect((await facade.checkSqliteHealth()).ok).toBe(true);
+    expect(facade.getSqliteStatus().ready).toBe(true);
+    expect(await facade.closeSqlitePersistence()).toEqual({ totalMs: 10 });
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+    expect(call.mock.calls).toEqual([['initializeSqlitePersistence'], ['checkSqliteHealth'], ['checkSqliteHealth']]);
+  });
+
 });
