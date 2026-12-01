@@ -2055,7 +2055,11 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
   const vacuumMs = 0;
 
   const backupStartedAt = Date.now();
-  const shutdownBackup = await createShutdownLocalBackup();
+  // Distinguish a confirmed backup failure before touching the database
+  // handle from an uncertain or partially completed database close.
+  const shutdownBackup = await createShutdownLocalBackup().catch((error: unknown) => {
+    throw new Error('SHUTDOWN_BACKUP_FAILED: ' + errorMessage(error));
+  });
   const shutdownBackupMs = Date.now() - backupStartedAt;
 
   const closeStartedAt = Date.now();
