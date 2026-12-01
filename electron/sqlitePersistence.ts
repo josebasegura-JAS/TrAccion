@@ -2037,6 +2037,7 @@ export interface ShutdownPerformanceMetrics {
   engineExitSafeForRestart?: boolean;
   shutdownBackupWarnings?: ('daily' | 'secondary')[];
   shutdownBackupFailure?: string;
+  shutdownHandleCloseFailure?: string;
   totalMs: number;
   vacuumMs: number;
   shutdownBackupMs: number;
@@ -2067,7 +2068,17 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
   const shutdownBackupMs = Date.now() - backupStartedAt;
 
   const closeStartedAt = Date.now();
-  await closeDatabaseAndReleaseLock();
+  let shutdownHandleCloseFailure: string | undefined;
+  try {
+    await closeDatabaseAndReleaseLock();
+  } catch (error) {
+    // Only the isolated owner may exit after a settled close failure.
+    // The dispatcher is exclusive and all backup work above has settled.
+    // Never use this path for directory changes, restore or normal recovery.
+    if (!process.parentPort) throw error;
+    shutdownHandleCloseFailure = errorMessage(error);
+    console.warn('Cierre del handle SQLite fallido; salida controlada del propietario.', error);
+  }
   const closeDatabaseMs = Date.now() - closeStartedAt;
 
   return {
@@ -2082,5 +2093,6 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
     shutdownBackupDailySqliteMs: shutdownBackup.dailySqliteMs,
     ...(shutdownBackup.incompleteDestinations?.length ? { shutdownBackupWarnings: shutdownBackup.incompleteDestinations } : {}),
     ...(shutdownBackupFailure ? { shutdownBackupFailure } : {}),
+    ...(shutdownHandleCloseFailure ? { shutdownHandleCloseFailure } : {}),
   };
 }
