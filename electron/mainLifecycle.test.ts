@@ -202,7 +202,7 @@ describe('reinicio supervisado del proceso principal', () => {
 });
 
 describe('cierre ordenado del proceso principal', () => {
-  it('cierra con aviso y diagnóstico si solo faltan destinos adicionales', async () => {
+  it('cierra sin diálogo bloqueante y registra destinos adicionales pendientes', async () => {
     const metrics = { totalMs: 1, vacuumMs: 0, shutdownBackupMs: 1, closeDatabaseMs: 1, shutdownBackupWarnings: ['daily', 'secondary'] };
     mocks.close.mockResolvedValueOnce(metrics);
     mocks.windows.mockReturnValue([]);
@@ -212,7 +212,20 @@ describe('cierre ordenado del proceso principal', () => {
     expect(mocks.quit).toHaveBeenCalledTimes(1);
     expect(mocks.relaunch).not.toHaveBeenCalled();
     expect(mocks.write).toHaveBeenCalledWith(expect.stringContaining('last-incomplete-shutdown-backup.json'), expect.stringContaining('"incompleteDestinations":["daily","secondary"]'), 'utf8');
-    expect(mocks.showErrorBox).toHaveBeenCalledWith(expect.stringContaining('Copias adicionales pendientes'), expect.stringContaining('diaria, secundaria'));
+    expect(mocks.showErrorBox).not.toHaveBeenCalled();
+  });
+  it('finaliza la aplicación tras salida confirmada del propietario aunque falle el cierre del handle y el backup', async () => {
+    const metrics = { totalMs: 1, vacuumMs: 0, shutdownBackupMs: 1, closeDatabaseMs: 1, shutdownHandleCloseFailure: 'unable to open database file', shutdownBackupFailure: 'offline' };
+    mocks.close.mockResolvedValueOnce(metrics);
+    mocks.windows.mockReturnValue([]);
+    expect(beforeQuit()).toHaveBeenCalledTimes(1);
+    await vi.dynamicImportSettled();
+    await vi.runAllTimersAsync();
+    expect(mocks.quit).toHaveBeenCalledTimes(1);
+    expect(mocks.relaunch).not.toHaveBeenCalled();
+    expect(mocks.showErrorBox).not.toHaveBeenCalled();
+    expect(mocks.write).toHaveBeenCalledWith(expect.stringContaining('last-sqlite-shutdown-error.json'), expect.stringContaining('"ownerExited":true'), 'utf8');
+    expect(mocks.write).toHaveBeenCalledWith(expect.stringContaining('last-incomplete-shutdown-backup.json'), expect.stringContaining('offline'), 'utf8');
   });
   it('permite solicitar cierre ordenado si Chromium ha terminado', async () => {
     mocks.window.webContents.isCrashed.mockReturnValue(true);
