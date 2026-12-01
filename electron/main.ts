@@ -794,6 +794,11 @@ if (!app.requestSingleInstanceLock()) {
         shutdownWindow = null;
         isShutdownInProgress = false;
         isRendererCloseApproved = false;
+        if (reason.startsWith('SHUTDOWN_BACKUP_FAILED:')) {
+          dialog.showErrorBox('TrAcción · Copia de cierre pendiente',
+            'No se pudo completar la copia de seguridad. No se ha cerrado SQLite. Restablece la conexión; TrAcción podrá verificarla y volver a funcionar. Después vuelve a cerrar normalmente. Motivo: ' + reason.slice('SHUTDOWN_BACKUP_FAILED:'.length).trim());
+          return;
+        }
         dialog.showErrorBox('TrAcción · Cierre SQLite no confirmado',
           'No se ha confirmado el cierre del motor. Se conserva la sesión bloqueada para evitar interrumpir una operación incierta. No repitas guardados ni fuerces el cierre sin revisar el diagnóstico. Motivo: ' + reason);
       });
