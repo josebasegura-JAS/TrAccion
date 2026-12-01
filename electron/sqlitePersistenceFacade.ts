@@ -261,6 +261,7 @@ export async function checkSqliteHealth(): Promise<legacy.DatabaseHealthCheckRes
       if (checked.ok && checked.status.ready && checked.status.phase === 'active' && healthOwner.getState() === 'idle') {
         uncertainOperation = false;
         unavailable = false;
+        shutdownFailed = false;
         latestStatus = checked.status;
         return checked;
       }

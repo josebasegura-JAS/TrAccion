@@ -194,4 +194,16 @@ describe('Selección exclusiva del motor SQLite', () => {
     expect(mocks.start).toHaveBeenCalledTimes(1);
   });
 
+  it('propagates a confirmed close with a pending backup without retrying the motor', async () => {
+    vi.stubEnv('TRACCION_SQLITE_ENGINE_EXPERIMENT', '1');
+    const metrics = { totalMs: 10, shutdownBackupFailure: 'unable to open database file' };
+    const close = vi.fn().mockResolvedValueOnce(metrics);
+    mocks.start.mockReturnValueOnce({ call: vi.fn().mockResolvedValue({}), close, exited: new Promise<number>(() => undefined), hasExited: () => false, getState: () => 'idle' });
+    const facade = await import('./sqlitePersistenceFacade.js');
+    await facade.initializeSqlitePersistence();
+    expect(await facade.closeSqlitePersistence()).toEqual(metrics);
+    expect(close).toHaveBeenCalledTimes(1);
+    expect(mocks.start).toHaveBeenCalledTimes(1);
+  });
+
 });

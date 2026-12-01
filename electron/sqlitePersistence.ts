@@ -2036,6 +2036,7 @@ export interface ShutdownPerformanceMetrics {
   engineExitedUncleanly?: boolean;
   engineExitSafeForRestart?: boolean;
   shutdownBackupWarnings?: ('daily' | 'secondary')[];
+  shutdownBackupFailure?: string;
   totalMs: number;
   vacuumMs: number;
   shutdownBackupMs: number;
@@ -2055,7 +2056,14 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
   const vacuumMs = 0;
 
   const backupStartedAt = Date.now();
-  const shutdownBackup = await createShutdownLocalBackup();
+  // A failed backup is not an uncertain write. The service waits for its
+  // queue and all snapshot publications before returning or rejecting.
+  let shutdownBackupFailure: string | undefined;
+  const shutdownBackup = await getLocalBackupService().createShutdownLocalBackup({ finalClose: true }).catch((error: unknown) => {
+    shutdownBackupFailure = errorMessage(error);
+    console.warn('Copia de cierre pendiente; se continuará con el cierre SQLite.', error);
+    return { totalMs: 0, prepareMs: 0, jsonMs: 0, localSqliteMs: 0, sharedSqliteMs: 0, dailySqliteMs: 0, incompleteDestinations: undefined };
+  });
   const shutdownBackupMs = Date.now() - backupStartedAt;
 
   const closeStartedAt = Date.now();
@@ -2073,5 +2081,6 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
     shutdownBackupSharedSqliteMs: shutdownBackup.sharedSqliteMs,
     shutdownBackupDailySqliteMs: shutdownBackup.dailySqliteMs,
     ...(shutdownBackup.incompleteDestinations?.length ? { shutdownBackupWarnings: shutdownBackup.incompleteDestinations } : {}),
+    ...(shutdownBackupFailure ? { shutdownBackupFailure } : {}),
   };
 }

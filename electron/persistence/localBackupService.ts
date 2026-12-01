@@ -125,7 +125,7 @@ export interface ShutdownBackupMetrics {
 export interface LocalBackupService {
   enqueueLocalBackup: (reason: string) => void;
   flushPendingLocalBackup: () => Promise<void>;
-  createShutdownLocalBackup: () => Promise<ShutdownBackupMetrics>;
+  createShutdownLocalBackup: (options?: { finalClose?: boolean }) => Promise<ShutdownBackupMetrics>;
   createManualLocalBackup: () => Promise<void>;
   listLocalBackups: () => Promise<LocalBackupEntry[]>;
   getRestartSafetySnapshot: () => { activeBackupOperations: number; queuedBackupOperations: number; pendingBackupRevisions: number };
@@ -500,7 +500,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     }
   };
 
-  const createShutdownLocalBackup = async (): Promise<ShutdownBackupMetrics> => {
+  const createShutdownLocalBackup = async (options?: { finalClose?: boolean }): Promise<ShutdownBackupMetrics> => {
     // El backup de cierre es más completo que el backup vivo pendiente. Si el
     // usuario cierra dentro de la ventana de debounce, no tiene sentido escribir
     // primero el mismo estado como backup vivo y repetirlo inmediatamente como
@@ -538,7 +538,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
       return metrics;
     } catch (error) {
       pendingLocalBackupReason = pendingLocalBackupReason ?? 'shutdown:pending';
-      schedulePendingBackup();
+      if (!options?.finalClose) schedulePendingBackup();
       throw error;
     }
   };

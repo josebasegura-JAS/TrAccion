@@ -762,6 +762,14 @@ if (!app.requestSingleInstanceLock()) {
           dialog.showErrorBox('TrAcción · Motor SQLite finalizado',
             'El proceso SQLite ya ha terminado. Se permite salir, pero no se confirma un cierre limpio ni una copia de cierre. Revisa el diario de incidencias antes de repetir operaciones.');
         }
+        if (metrics.shutdownBackupFailure) {
+          restartAfterConfirmedClose = false;
+          cancelSqliteRestartDrain();
+          await writeFile(path.join(app.getPath('userData'), 'last-incomplete-shutdown-backup.json'),
+            JSON.stringify({ recordedAt: new Date().toISOString(), reason: metrics.shutdownBackupFailure }), 'utf8')
+            .catch((error: unknown) => console.warn('No se pudo registrar el backup pendiente.', error));
+          console.warn('SQLite cerrado; copia de seguridad pendiente:', metrics.shutdownBackupFailure);
+        }
         if (metrics.shutdownBackupWarnings?.length) {
           // El motor confirmó cierre. No relanzar automáticamente mientras
           // falten destinos de backup. Conservar un informe independiente
