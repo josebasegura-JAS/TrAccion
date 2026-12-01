@@ -31,6 +31,7 @@ let recoveryAttempted = false;
 let uncertainOperation = false;
 let lateHealthConfirmed = false;
 let shutdownFailed = false;
+let shutdownBackupFailed = false;
 let latestBackups: SafeRestartBackupSnapshot | undefined;
 let pendingRemoteOperations = 0;
 let currentInstance: ReturnType<typeof startIsolatedTestEngine> | undefined;
@@ -141,6 +142,7 @@ export async function closeSqlitePersistence(): Promise<legacy.ShutdownPerforman
     // No reactivar edición después de un cierre fallido.
     unavailable = true;
     shutdownFailed = true;
+    shutdownBackupFailed = error instanceof Error && error.message.startsWith('SHUTDOWN_BACKUP_FAILED:') && currentInstance?.getState() === 'idle' && !uncertainOperation;
     closing = false;
     throw error;
   }
@@ -248,11 +250,11 @@ export async function checkSqliteHealth(): Promise<legacy.DatabaseHealthCheckRes
     ok: false, status: getSqliteStatus(), checkedAt: new Date().toISOString(),
     message: 'Motor SQLite suspendido. No repitas guardados inciertos; comprueba la incidencia.',
   });
-  if (closing || recovering || shutdownFailed) return failure();
+  if (closing || recovering || (shutdownFailed && !shutdownBackupFailed)) return failure();
   // A late health response releases only its own channel. Require a fresh
   // health check of the same owner before permitting any new writes.
   const healthOwner = currentInstance;
-  if (lateHealthConfirmed && healthOwner?.getState() === 'idle') {
+  if ((lateHealthConfirmed || shutdownBackupFailed) && healthOwner?.getState() === 'idle') {
     recovering = true;
     lateHealthConfirmed = false;
     try {
@@ -261,7 +263,10 @@ export async function checkSqliteHealth(): Promise<legacy.DatabaseHealthCheckRes
       if (checked.ok && checked.status.ready && checked.status.phase === 'active' && healthOwner.getState() === 'idle') {
         uncertainOperation = false;
         unavailable = false;
+        shutdownFailed = false;
+        shutdownBackupFailed = false;
         latestStatus = checked.status;
+        notifier?.({ blocked: false, message: 'Conexión SQLite verificada tras el cierre cancelado.', failedHeartbeatCount: 0, updatedAt: new Date().toISOString() });
         return checked;
       }
       // A completed but negative health check is safe to retry, not to edit.
