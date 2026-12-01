@@ -762,6 +762,11 @@ if (!app.requestSingleInstanceLock()) {
           dialog.showErrorBox('TrAcción · Motor SQLite finalizado',
             'El proceso SQLite ya ha terminado. Se permite salir, pero no se confirma un cierre limpio ni una copia de cierre. Revisa el diario de incidencias antes de repetir operaciones.');
         }
+        if (metrics.shutdownHandleCloseFailure) {
+          restartAfterConfirmedClose = false;
+          cancelSqliteRestartDrain();
+          await writeFile(path.join(app.getPath('userData'), 'last-sqlite-shutdown-error.json'), JSON.stringify({ recordedAt: new Date().toISOString(), reason: metrics.shutdownHandleCloseFailure, ownerExited: true }), 'utf8').catch((error: unknown) => console.warn('No se pudo registrar el cierre del handle.', error));
+        }
         if (metrics.shutdownBackupFailure) {
           restartAfterConfirmedClose = false;
           cancelSqliteRestartDrain();
@@ -780,9 +785,7 @@ if (!app.requestSingleInstanceLock()) {
           await writeFile(path.join(app.getPath('userData'), 'last-incomplete-shutdown-backup.json'),
             JSON.stringify({ recordedAt: new Date().toISOString(), incompleteDestinations: metrics.shutdownBackupWarnings }), 'utf8')
             .catch((error: unknown) => console.warn('No se pudo registrar el backup incompleto.', error));
-          dialog.showErrorBox('TrAcción · Copias adicionales pendientes',
-            'SQLite se ha cerrado correctamente y las copias principales están verificadas. No se pudo completar la copia ' + destinations +
-            '. Comprueba los destinos y realiza un backup manual al volver a abrir TrAcción.');
+          console.warn('Copias adicionales pendientes:', destinations);
         }
         await writeShutdownPerformance({ ...metrics, totalMs: Math.max(metrics.totalMs, Date.now() - shutdownStartedAt) })
           .catch((error: unknown) => console.warn('No se pudo guardar la métrica de cierre.', error));
