@@ -75,7 +75,8 @@ port.on('message', (event: { data: unknown }) => {
     }
     // Enviar antes de la respuesta correlacionada: toda revisión pendiente
     // creada por la operación se observa antes de que el canal vuelva a idle.
-    port.postMessage({ kind: 'engine:status', status: persistence.getSqliteStatus(),
+    // Once close is settled, do not consult a potentially invalid handle.
+    if (!closed) port.postMessage({ kind: 'engine:status', status: persistence.getSqliteStatus(),
       backups: persistence.getSqliteRestartBackupSnapshot() });
     publishMetrics();
     if (response) port.postMessage(response);
