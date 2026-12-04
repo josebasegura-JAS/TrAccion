@@ -220,6 +220,7 @@ Componentes de referencia:
 - `ActionButton` para acciones;
 - `Field`, `Input`, `Select`, `Textarea`, `FieldLabel` para formularios;
 - `PageHeader` para cabeceras de módulo;
+- `Toolbar` con `filters` y `actions` para reunir búsqueda, filtros y acciones de listado; `SearchField` y `FilterSelect` para los controles. Los grupos pueden saltar de línea cuando no caben: no duplicar el contenedor ni ocultar acciones al reducir el ancho;
 - `useAppDialog()` para alertas/confirmaciones;
 - componentes compartidos de tabla cuando el caso encaja.
 
