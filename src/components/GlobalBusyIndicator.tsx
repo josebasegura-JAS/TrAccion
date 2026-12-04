@@ -45,6 +45,7 @@ export function GlobalBusyIndicator() {
   useEffect(() => {
     const pendingOperations = pendingOperationsRef.current;
     const safetyTimeouts = safetyTimeoutsRef.current;
+    let visibleErrorKey: string | null = null;
 
     const clearSlowTimeout = () => {
       if (slowTimeoutRef.current !== null) {
@@ -76,7 +77,13 @@ export function GlobalBusyIndicator() {
       if (isPersistenceFeedbackSilent(feedback)) return;
 
       const key = feedbackOperationKey(feedback);
-      clearCompletionTimeout();
+      // Una operación distinta no puede ocultar un fallo antes de que el
+      // usuario haya podido leerlo. Un reintento de la misma clave sí puede.
+      const preserveError = visibleErrorKey !== null && visibleErrorKey !== key && feedback.kind !== 'error';
+      if (!preserveError) {
+        clearCompletionTimeout();
+        visibleErrorKey = null;
+      }
 
       if (feedback.kind === 'saving') {
         pendingOperations.add(key);
@@ -89,8 +96,10 @@ export function GlobalBusyIndicator() {
             ? current
             : { kind: 'unknown', message: 'El guardado sigue pendiente de confirmación…', slow: true });
         }, MAX_OPERATION_VISIBLE_MS));
-        setState({ kind: 'saving', message: savingMessage(feedback), slow: false });
-        scheduleSlowState();
+        if (!preserveError) {
+          setState({ kind: 'saving', message: savingMessage(feedback), slow: false });
+          scheduleSlowState();
+        }
         return;
       }
 
@@ -98,10 +107,12 @@ export function GlobalBusyIndicator() {
       clearSafetyTimeout(key);
 
       if (feedback.kind === 'error') {
+        visibleErrorKey = key;
         clearSlowTimeout();
         if (isConflictFeedback(feedback)) {
           setState({ kind: 'conflict', message: feedback.message, slow: false });
           completionTimeoutRef.current = window.setTimeout(() => {
+            visibleErrorKey = null;
             setState(pendingOperations.size > 0
               ? { kind: 'unknown', message: 'Hay operaciones pendientes de confirmación…', slow: true }
               : null);
@@ -115,12 +126,15 @@ export function GlobalBusyIndicator() {
           readError: feedback.operation === 'read',
         });
         completionTimeoutRef.current = window.setTimeout(() => {
-            setState(pendingOperations.size > 0
-              ? { kind: 'unknown', message: 'Hay operaciones pendientes de confirmación…', slow: true }
-              : null);
-          }, ERROR_VISIBLE_MS);
+          visibleErrorKey = null;
+          setState(pendingOperations.size > 0
+            ? { kind: 'unknown', message: 'Hay operaciones pendientes de confirmación…', slow: true }
+            : null);
+        }, ERROR_VISIBLE_MS);
         return;
       }
+
+      if (preserveError) return;
 
       if (pendingOperations.size > 0) {
         // El éxito de otra clave no confirma los guardados aún pendientes.

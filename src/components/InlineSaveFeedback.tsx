@@ -15,10 +15,13 @@ type InlineSaveFeedbackProps = {
 
 export function InlineSaveFeedback({ visibleMs = DEFAULT_VISIBLE_MS }: InlineSaveFeedbackProps) {
   const [message, setMessage] = useState<string | null>(null);
-  const lastUpdatedAtRef = useRef<string | null>(null);
+  const lastConfirmationRef = useRef<string | null>(null);
   const timeoutRef = useRef<number | null>(null);
 
   useEffect(() => {
+    const pendingOperations = new Set<string>();
+    let batchFailed = false;
+    let subscribing = true;
     const clearHideTimer = () => {
       if (timeoutRef.current !== null) {
         window.clearTimeout(timeoutRef.current);
@@ -27,18 +30,38 @@ export function InlineSaveFeedback({ visibleMs = DEFAULT_VISIBLE_MS }: InlineSav
     };
 
     const unsubscribe = subscribeToPersistenceFeedback((next: PersistenceFeedback) => {
-      // El indicador global es el único responsable de "guardando" y "error".
-      // Este feedback inline queda reservado a una confirmación final, breve y
-      // cercana a la acción que ha realizado el usuario.
-      if (
-        isPersistenceFeedbackSilent(next) ||
-        next.kind !== 'saved' ||
-        next.updatedAt === lastUpdatedAtRef.current
-      ) {
+      if (isPersistenceFeedbackSilent(next)) return;
+
+      const key = next.key ?? '__global__';
+      // El indicador global conserva el progreso y los errores. Una
+      // confirmación antigua no puede seguir visible al empezar otro guardado.
+      if (next.kind === 'saving') {
+        if (pendingOperations.size === 0) batchFailed = false;
+        pendingOperations.add(key);
+        clearHideTimer();
+        setMessage(null);
         return;
       }
 
-      lastUpdatedAtRef.current = next.updatedAt;
+      pendingOperations.delete(key);
+      if (next.kind === 'error') {
+        batchFailed = pendingOperations.size > 0;
+        clearHideTimer();
+        setMessage(null);
+        return;
+      }
+
+      // No repetir el éxito histórico que la suscripción entrega al montar
+      // otra pantalla, ni dar por terminadas operaciones todavía pendientes.
+      if (subscribing || pendingOperations.size > 0) return;
+      if (batchFailed) {
+        batchFailed = false;
+        return;
+      }
+
+      const confirmation = JSON.stringify([key, next.updatedAt]);
+      if (confirmation === lastConfirmationRef.current) return;
+      lastConfirmationRef.current = confirmation;
       clearHideTimer();
       setMessage(next.message?.trim() || 'Guardado');
 
@@ -47,6 +70,7 @@ export function InlineSaveFeedback({ visibleMs = DEFAULT_VISIBLE_MS }: InlineSav
         timeoutRef.current = null;
       }, visibleMs);
     });
+    subscribing = false;
 
     return () => {
       unsubscribe();

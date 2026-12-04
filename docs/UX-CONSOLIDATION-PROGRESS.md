@@ -19,8 +19,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 03 | Ticket Restaurante · prevención de errores | integrada | [#636](https://github.com/josebasegura-JAS/TrAccion/pull/636) | `746ff49c193a76dd89334f918ac7f4bc013846ea` |
 | 04 | Protección de borradores y navegación | integrada | [#637](https://github.com/josebasegura-JAS/TrAccion/pull/637) | `538f6e4143ca742026a46946e3478b936bc3e2eb` |
 | 05 | Contratos funcionales y UX | integrada | [#638](https://github.com/josebasegura-JAS/TrAccion/pull/638) | `5ddadba35d9c3bf52be450680ca2bd3dda169f03` |
-| 06 | Patrones de pantalla y componentes | validando | [#639](https://github.com/josebasegura-JAS/TrAccion/pull/639) | — |
-| 07 | Feedback y estados | pendiente | — | — |
+| 06 | Patrones de pantalla y componentes | integrada | [#639](https://github.com/josebasegura-JAS/TrAccion/pull/639) | `3534efc0773ac2711de00410ee29ab5979a02ab5` |
+| 07 | Feedback y estados | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/07-feedback-estados) | — |
 | 08 | Ticket Restaurante · reorganización principal | pendiente | — | — |
 | 09 | Ticket Restaurante · integración de entradas | pendiente | — | — |
 | 10 | Ticket Restaurante · gestión por excepciones y pedido | pendiente | — | — |
@@ -81,3 +81,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Se añaden pruebas del contrato de `Toolbar` (composición, eventos y grupos opcionales). Pendiente la ejecución en GitHub Actions; no se dispone de un checkout local actualizado en esta sesión.
 - Primera ejecución de CI: calidad, Vitest y Electron aprobados; web agotó los 5 s esperando la cabecera de Plantilla. El contexto de Playwright mostraba «Abriendo módulo… Plantilla», sin error de render. Se alinea el margen de espera de la cabecera con los 20 s ya previstos para el contenido del módulo, manteniendo las aserciones y el límite total de 30 s. Pendiente nueva validación; no se ha modificado la sincronización ni la lógica de navegación.
 - Siguiente actuación tras validar e integrar esta PR: feedback y estados (07).
+- La segunda ejecución corrigió web; Vitest agotó 30 s en `databaseActivation.testEnvironment.test.ts` (el mismo test había pasado en 23,38 s). Se relanzaron solo las comprobaciones fallidas, sin modificar pruebas ni persistencia. Los cuatro grupos y la [validación integral](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47324377090) quedaron aprobados. PR #639 integrada.
+
+## 07 · Feedback y estados
+
+- Se evita que una confirmación inline anterior permanezca visible al iniciar un nuevo guardado o producirse un error. No se reproduce un éxito histórico al montar otro módulo; los guardados solapados conservan su contexto por clave.
+- El indicador global conserva los errores recientes de otra clave durante su ventana de lectura, incluso si termina un guardado independiente. Se respetan los eventos silenciosos, conflictos, plazos y avisos persistentes existentes.
+- Se añaden pruebas de regresión de ambos componentes. Revisión estática realizada; pendiente GitHub Actions. No se modifica SQLite, ni la política de persistencia ni las reglas de negocio.
+- Siguiente actuación tras validar e integrar: Ticket Restaurante, reorganización principal (08).
