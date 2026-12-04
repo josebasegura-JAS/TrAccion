@@ -6,6 +6,14 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
     body: 'Gestiona el ciclo completo del Ticket Restaurante: personas y calendarios, ausencias, manutenciones, deudas y ajustes, cálculo del pedido, registro de lo realmente solicitado, cotización y balance anual. El cálculo previsto y el pedido realmente realizado se conservan como conceptos distintos.',
   },
   {
+    title: 'Dónde está cada actuación',
+    items: [
+      'Gestión mensual abre el resumen del pedido, con los pasos de preparación, revisión de ausencias, manutenciones y deudas, y el acceso al pedido mensual. Desde sus paneles se puede volver al resumen con el botón Gestión mensual.',
+      'Consultas e histórico reúne Cotización y Balance anual. Cotización conserva su periodo independiente; consultar un periodo no modifica el pedido.',
+      'Configuración reúne Personas (incluida la importación), Calendarios, Tipos de ausencia, Precio del ticket y Reglas de cálculo.',
+    ],
+  },
+  {
     title: 'Proceso mensual de trabajo',
     flowSteps: [
       {
@@ -122,7 +130,7 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
   {
     title: 'Balance anual e histórico',
     items: [
-      'Balance anual se abre directamente desde la portada y agrupa tickets e importes por mes, persona y área.',
+      'Balance anual se abre desde Consultas e histórico y agrupa tickets e importes por mes, persona y área.',
       'Las personas se consideran según su vigencia en cada mes, evitando incorporar a meses históricos a personas que todavía no pertenecían al módulo.',
       'Mientras el ejercicio está abierto, las correcciones y regularizaciones pueden actualizar el balance. Al cerrar el ejercicio se guarda una fotografía definitiva de los 12 meses.',
       'Si aparece una corrección posterior, puedes reabrir el ejercicio, modificar los datos y volver a cerrarlo.',
