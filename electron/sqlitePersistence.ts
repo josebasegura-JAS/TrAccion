@@ -386,6 +386,11 @@ function createDataIntegrityAuditDependencies(): DataIntegrityAuditDependencies 
 // así que se instancia una única vez y se reutiliza en todas las llamadas.
 
 let localBackupServiceInstance: LocalBackupService | null = null;
+let backupStateObserver: LocalBackupServiceDependencies['onBackupStateChanged'];
+
+export function setSqliteBackupStateObserver(observer: LocalBackupServiceDependencies['onBackupStateChanged']): void {
+  backupStateObserver = observer;
+}
 
 function createLocalBackupServiceDependencies(): LocalBackupServiceDependencies {
   return {
@@ -402,6 +407,7 @@ function createLocalBackupServiceDependencies(): LocalBackupServiceDependencies 
     backupExistingDatabase,
     closeDatabaseAndReleaseLock,
     activateDatabase,
+    onBackupStateChanged: snapshot => backupStateObserver?.(snapshot),
   };
 }
 
@@ -546,12 +552,18 @@ async function recoverDatabaseAfterIoError(): Promise<void> {
       if (!previous.databaseUuid || !previous.applicationId || !previous.environment) {
         throw new Error('No hay identidad SQLite suficiente para una recuperación automática segura.');
       }
-      verifySqliteIntegrityReadOnly(previous.path, {
+      const expectedIdentity = {
         databaseUuid: previous.databaseUuid,
         applicationId: previous.applicationId,
         environment: previous.environment,
         schemaVersion: previous.schemaVersion,
-      });
+      };
+      if (!process.parentPort && getTraccionEnvironment() === 'test' && process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT === '1') {
+        const { verifyIntegrityInWorker } = await import('./sqliteIntegrityWorkerClient.js');
+        await verifyIntegrityInWorker(previous.path, expectedIdentity);
+      } else {
+        verifySqliteIntegrityReadOnly(previous.path, expectedIdentity);
+      }
     }
 
     stage = 'reapertura';
@@ -584,6 +596,7 @@ async function activateDatabase(
   directoryPath: string,
   isDefaultPath: boolean,
   sourceDatabasePath: string | null,
+  bindSelectedTestDirectory = false,
 ): Promise<DatabaseStatus> {
   const activated = await activateSqliteDatabase(
     directoryPath,
@@ -597,6 +610,7 @@ async function activateDatabase(
       startDatabaseLockHeartbeat,
       releaseLock,
     },
+    bindSelectedTestDirectory,
   );
   database = activated.database;
   status = activated.status;
@@ -618,9 +632,13 @@ export async function initializeSqlitePersistence(): Promise<DatabaseStatus> {
   const databasePath = getDatabasePathForDirectory(configured.directoryPath);
   const lockPath = getLockPath(databasePath);
 
+  const activationStartedAt = Date.now();
   try {
     return await activateDatabase(configured.directoryPath, configured.isDefaultPath, null);
   } catch (error) {
+    writeSqliteRecoveryDiagnostic({ event: 'health', outcome: 'failed', stage: 'activacion',
+      durationMs: Date.now() - activationStartedAt, recoveryRequired: false,
+      ...describeSqliteRecoveryError(error) });
     // La consulta de metadatos también puede fallar cuando SMB oculta
     // temporalmente owner.json. No permitir que este segundo error se escape
     // del catch: antes dejaba el splash colgado sin crear la ventana principal.
@@ -679,6 +697,11 @@ async function safeDatabaseOperation<T>(
     throw new Error(SQLITE_HEALTH_BUSY_STATUS_MESSAGE);
   }
   const currentStatus = getSqliteStatus();
+  // Los repositorios ya devuelven su fallback cuando la base no está activa.
+  // No intentar crear/adquirir locks en una ruta no validada durante arranque.
+  if (!currentStatus.ready || currentStatus.phase !== 'active' || currentStatus.isDefaultPath) {
+    return fallback(currentStatus, currentStatus.message ?? 'SQLite no disponible.');
+  }
 
   for (let attempt = 0; attempt <= SQLITE_BUSY_RETRY_DELAYS_MS.length; attempt += 1) {
     try {
@@ -781,9 +804,13 @@ export async function checkSqliteHealth(): Promise<DatabaseHealthCheckResult> {
       await activateDatabase(path.dirname(initialUnavailable.path), false, null);
     } catch (error) {
       const message = error instanceof Error ? error.message : String(error);
-      status = { ...initialUnavailable, ready: false, message:
+      // No arrastrar un propietario de un intento anterior: el nuevo fallo
+      // puede ser de identidad o permisos, no de contención.
+      let currentLock: DatabaseLockInfo | null = null;
+      try { currentLock = await readLock(initialUnavailable.lockPath); } catch { /* no asumir lock libre */ }
+      status = { ...initialUnavailable, ready: false, lock: currentLock ?? undefined, message:
         `SQLite compartida todavía no disponible: ${message}. Se reintentará la conexión sin habilitar escrituras.` };
-      writeHealthDiagnostic('failed', 'sin-etapa', error);
+      writeHealthDiagnostic('failed', 'activacion', error);
     }
   }
 
@@ -934,7 +961,7 @@ export function getSqliteStatus(): DatabaseStatus {
   );
 }
 
-function enqueueLocalBackup(reason: string): void {
+export function enqueueLocalBackup(reason: string): void {
   getLocalBackupService().enqueueLocalBackup(reason);
 }
 
@@ -1887,11 +1914,12 @@ export async function listOtherTaskLocks() {
   return getRecordLockService().listOtherLocks('tareas');
 }
 
-export async function changeSqliteDirectory(directoryPath: string): Promise<DatabaseStatus> {
+export async function changeSqliteDirectory(directoryPath: string, confirmedTestSelection = false): Promise<DatabaseStatus> {
   const previousStatus = getSqliteStatus();
   const previousDatabasePath = database ? previousStatus.path : null;
   const normalizedDirectoryPath = path.resolve(directoryPath);
   const nextDatabasePath = getDatabasePathForDirectory(normalizedDirectoryPath);
+  const bindSelectedTestDirectory = confirmedTestSelection === true && getTraccionEnvironment() === 'test';
 
   if (previousStatus.ready && previousStatus.path === nextDatabasePath) {
     return previousStatus;
@@ -1911,8 +1939,9 @@ export async function changeSqliteDirectory(directoryPath: string): Promise<Data
         normalizedDirectoryPath,
         false,
         getTraccionEnvironment() === 'test' ? null : previousDatabasePath,
+        bindSelectedTestDirectory,
       );
-      await writeDatabasePreferences({
+      if (!bindSelectedTestDirectory) await writeDatabasePreferences({
         ...(await readDatabasePreferences()),
         customDirectoryPath: normalizedDirectoryPath,
         expectedDatabaseUuid: nextStatus.databaseUuid ?? null,
@@ -2004,6 +2033,11 @@ function errorMessage(error: unknown): string {
 }
 
 export interface ShutdownPerformanceMetrics {
+  engineExitedUncleanly?: boolean;
+  engineExitSafeForRestart?: boolean;
+  shutdownBackupWarnings?: ('daily' | 'secondary')[];
+  shutdownBackupFailure?: string;
+  shutdownHandleCloseFailure?: string;
   totalMs: number;
   vacuumMs: number;
   shutdownBackupMs: number;
@@ -2023,11 +2057,28 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
   const vacuumMs = 0;
 
   const backupStartedAt = Date.now();
-  const shutdownBackup = await createShutdownLocalBackup();
+  // A failed backup is not an uncertain write. The service waits for its
+  // queue and all snapshot publications before returning or rejecting.
+  let shutdownBackupFailure: string | undefined;
+  const shutdownBackup = await getLocalBackupService().createShutdownLocalBackup({ finalClose: true }).catch((error: unknown) => {
+    shutdownBackupFailure = errorMessage(error);
+    console.warn('Copia de cierre pendiente; se continuará con el cierre SQLite.', error);
+    return { totalMs: 0, prepareMs: 0, jsonMs: 0, localSqliteMs: 0, sharedSqliteMs: 0, dailySqliteMs: 0, incompleteDestinations: undefined };
+  });
   const shutdownBackupMs = Date.now() - backupStartedAt;
 
   const closeStartedAt = Date.now();
-  await closeDatabaseAndReleaseLock();
+  let shutdownHandleCloseFailure: string | undefined;
+  try {
+    await closeDatabaseAndReleaseLock();
+  } catch (error) {
+    // Only the isolated owner may exit after a settled close failure.
+    // The dispatcher is exclusive and all backup work above has settled.
+    // Never use this path for directory changes, restore or normal recovery.
+    if (!process.parentPort) throw error;
+    shutdownHandleCloseFailure = errorMessage(error);
+    console.warn('Cierre del handle SQLite fallido; salida controlada del propietario.', error);
+  }
   const closeDatabaseMs = Date.now() - closeStartedAt;
 
   return {
@@ -2040,5 +2091,8 @@ export async function closeSqlitePersistence(): Promise<ShutdownPerformanceMetri
     shutdownBackupLocalSqliteMs: shutdownBackup.localSqliteMs,
     shutdownBackupSharedSqliteMs: shutdownBackup.sharedSqliteMs,
     shutdownBackupDailySqliteMs: shutdownBackup.dailySqliteMs,
+    ...(shutdownBackup.incompleteDestinations?.length ? { shutdownBackupWarnings: shutdownBackup.incompleteDestinations } : {}),
+    ...(shutdownBackupFailure ? { shutdownBackupFailure } : {}),
+    ...(shutdownHandleCloseFailure ? { shutdownHandleCloseFailure } : {}),
   };
 }

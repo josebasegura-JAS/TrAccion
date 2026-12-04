@@ -12,6 +12,8 @@ const mocks = vi.hoisted(() => ({
   schedule: vi.fn(),
   openPath: vi.fn(async () => ''),
   status: { ready: true, phase: 'active' },
+  getDirectory: vi.fn(async () => 'test-directory'),
+  clearDirectory: vi.fn(async () => undefined),
 }));
 vi.mock('electron', () => ({
   ipcMain: { handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => mocks.handlers.set(channel, handler) },
@@ -27,7 +29,7 @@ vi.mock('../sqlitePersistence.js', () => ({
 }));
 vi.mock('../persistence/taskBatchPersistence.js', () => ({ saveTaskRecordsAtomically: mocks.batch }));
 vi.mock('../taskOpenWordPreferences.js', () => ({
-  clearOpenTasksWordDirectory: vi.fn(), getOpenTasksWordDirectory: vi.fn(), setOpenTasksWordDirectory: vi.fn(),
+  clearOpenTasksWordDirectory: mocks.clearDirectory, getOpenTasksWordDirectory: mocks.getDirectory, setOpenTasksWordDirectory: vi.fn(),
 }));
 vi.mock('../taskOpenWordExport.js', () => ({ exportOpenTasksWord: vi.fn() }));
 vi.mock('../taskExcelRefreshScheduler.js', () => ({ createDebouncedSerialRefresh: () => ({ schedule: mocks.schedule }) }));
@@ -92,7 +94,7 @@ describe('IPC Tareas', () => {
     mocks.batch.mockReturnValueOnce({ ok: true, saved: 2 });
     expect(await invoke('tasks:save-record-if-unchanged', { records })).toMatchObject({ ok: true, saved: 2 });
     expect(mocks.enqueue).toHaveBeenCalledWith('tasks:save-records-atomically', expect.any(Function));
-    expect(mocks.batch).toHaveBeenCalledWith(records);
+    expect(mocks.batch).toHaveBeenCalledWith(records, expect.any(Function));
     expect(mocks.save).not.toHaveBeenCalled();
     expect(mocks.schedule).toHaveBeenCalledTimes(1);
   });
@@ -110,5 +112,17 @@ describe('IPC Tareas', () => {
   it('propaga el error de apertura del sistema sin declarar éxito', async () => {
     mocks.openPath.mockResolvedValueOnce('Archivo no encontrado');
     expect(await invoke('tasks:open-document', 'informe.docx')).toEqual({ ok: false, message: 'Archivo no encontrado' });
+  });
+});
+
+describe('G1: preferencias compartidas de Excel de Tareas', () => {
+  it('consulta la ruta por la cola SQLite', async () => {
+    expect(await invoke('tasks:get-open-word-directory')).toBe('test-directory');
+    expect(mocks.enqueue).toHaveBeenCalledWith('tasks:get-open-word-directory', expect.any(Function));
+  });
+  it('borra la ruta por la cola SQLite', async () => {
+    expect(await invoke('tasks:clear-open-word-directory')).toMatchObject({ ok: true });
+    expect(mocks.enqueue).toHaveBeenCalledWith('tasks:clear-open-word-directory', expect.any(Function));
+    expect(mocks.clearDirectory).toHaveBeenCalledTimes(1);
   });
 });

@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -71,5 +71,30 @@ describe('sqliteConnection — openSqliteDatabase', () => {
 
     expect(readCurrentSchemaVersion(reopened!)).toBe(CURRENT_SCHEMA_VERSION);
     reopened!.close();
+  });
+
+  it('G2 does not create a missing active database', () => {
+    expect(() => openSqliteDatabase(databasePath, { busyTimeoutMs: 5000, existingActiveDatabase: true })).toThrow();
+    expect(existsSync(databasePath)).toBe(false);
+  });
+  it('G2 rejects an unmigrated existing database without migrating it', () => {
+    const original = new Database(databasePath);
+    original.close();
+    expect(() => openSqliteDatabase(databasePath, { busyTimeoutMs: 5000, existingActiveDatabase: true })).toThrow(/esquema activo/);
+    const check = new Database(databasePath, { readonly: true });
+    try { expect(readCurrentSchemaVersion(check)).toBe(0); } finally { check.close(); }
+  });
+  it('G2 sets connection pragmas on an active database and does not change its schema', () => {
+    const original = new Database(databasePath);
+    original.exec(`CREATE TABLE schema_migrations(version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL); INSERT INTO schema_migrations VALUES (${CURRENT_SCHEMA_VERSION}, '2026-01-01');`);
+    original.close();
+    const db = openSqliteDatabase(databasePath, { busyTimeoutMs: 15000, existingActiveDatabase: true });
+    try {
+      expect(db.pragma('foreign_keys')).toEqual([{ foreign_keys: 1 }]);
+      expect(db.pragma('synchronous')).toEqual([{ synchronous: 1 }]);
+      expect(db.pragma('journal_mode')).toEqual([{ journal_mode: 'delete' }]);
+      expect(db.pragma('busy_timeout')).toEqual([{ timeout: 15000 }]);
+      expect(db.prepare("SELECT name FROM sqlite_master WHERE type='table' ORDER BY name").all()).toEqual([{ name: 'schema_migrations' }]);
+    } finally { db.close(); }
   });
 });

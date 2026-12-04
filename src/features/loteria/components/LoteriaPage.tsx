@@ -1,3 +1,4 @@
+import { isAutomaticExcelEnabled } from '../../../shared/export/excelGenerationPolicy';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   ArrowLeft,
@@ -112,7 +113,13 @@ export function LoteriaPage() {
     // Se examina el borrador al llegar una nueva revisión compartida.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [campaign]);
-  useEffect(() => { setExcelPending(isLotteryExcelPending(window.localStorage, campaign.year)); }, [campaign.year]);
+  useEffect(() => {
+    let active = true;
+    void isAutomaticExcelEnabled().then(enabled => {
+      if (active) setExcelPending(enabled && isLotteryExcelPending(window.localStorage, campaign.year));
+    });
+    return () => { active = false; };
+  }, [campaign.year]);
 
   const dirty = useMemo(() => JSON.stringify(draft) !== JSON.stringify(campaign), [campaign, draft]);
   useEffect(() => { if (!dirty) setRemoteConflict(false); }, [dirty]);
@@ -245,6 +252,10 @@ export function LoteriaPage() {
   }, [draft.requests, paymentFilter, savedPayments, search]);
 
   const syncExcel = async (saved: LotteryCampaign): Promise<boolean> => {
+    if (!await isAutomaticExcelEnabled()) {
+      setExcelPending(false);
+      return false;
+    }
     setExcelSyncing(true);
     try {
       const result = await exportSavedLotteryCampaign(saved.year, window.localStorage, async () => {
@@ -275,6 +286,7 @@ export function LoteriaPage() {
     }
 
     clearRecoveryDraft();
+    setMessage(success);
     const ok = await syncExcel(next);
     if (ok) setMessage(`${success} Excel de campaña actualizado.`);
   };
@@ -603,7 +615,7 @@ export function LoteriaPage() {
             <span className="inline-flex h-10 items-center rounded-xl border border-metro-red/40 bg-metro-red/10 px-3 text-xs font-extrabold text-red-200">Lotería {draft.year}</span>
             <ActionButton icon={Save} iconOnly={false} onClick={() => void persist()} disabled={remoteConflict} variant="save">Guardar todo</ActionButton>
             {cierreDone && <ActionButton icon={Plus} iconOnly={false} onClick={() => void openNextCampaign()} disabled={dirty || remoteConflict || openingCampaign || workflowSaving} variant="add">{openingCampaign ? 'Abriendo campaña…' : `Nueva campaña ${draft.year + 1}`}</ActionButton>}
-            <ActionButton icon={Download} iconOnly={false} onClick={() => void exportCampaign(draft)} variant="excel">Exportar Excel</ActionButton>
+            <ActionButton icon={Download} iconOnly={false} onClick={() => void exportCampaign(draft).catch(error => setMessage(error instanceof Error ? error.message : String(error)))} variant="excel">Exportar Excel</ActionButton>
             {excelPending && <ActionButton icon={Download} iconOnly={false} onClick={() => void syncExcel(campaign)} disabled={dirty || excelSyncing} variant="secondary">{excelSyncing ? 'Actualizando Excel…' : 'Reintentar Excel pendiente'}</ActionButton>}
           </>
         }
@@ -877,7 +889,7 @@ export function LoteriaPage() {
         <SectionShell
           title="Cierre · Cuadre final"
           subtitle="Revisa sobrantes, pendientes de pago, caja y exporta el resultado de la campaña."
-          actions={<><ActionButton icon={Download} iconOnly={false} onClick={() => void exportCampaign(draft)} size="sm" variant="excel">Exportar Excel</ActionButton><ActionButton icon={Save} iconOnly={false} onClick={() => void persist(draft, 'Cierre guardado.')} size="sm" variant="save">Guardar cierre</ActionButton></>}
+          actions={<><ActionButton icon={Download} iconOnly={false} onClick={() => void exportCampaign(draft).catch(error => setMessage(error instanceof Error ? error.message : String(error)))} size="sm" variant="excel">Exportar Excel</ActionButton><ActionButton icon={Save} iconOnly={false} onClick={() => void persist(draft, 'Cierre guardado.')} size="sm" variant="save">Guardar cierre</ActionButton></>}
         >
           <div className="space-y-4">
             <div className="grid gap-2 md:grid-cols-2 xl:grid-cols-4">

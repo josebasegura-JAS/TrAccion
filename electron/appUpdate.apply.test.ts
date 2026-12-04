@@ -153,16 +153,34 @@ describe('regresiones del actualizador', () => {
     let approve!: (value: boolean) => void;
     let entered!: () => void;
     const ready = new Promise<void>(resolve => { entered = resolve; });
-    const first = applyAppUpdate('1.2.1', updates, () => {
-      entered();
-      return new Promise<boolean>(resolve => { approve = resolve; });
-    });
+    const confirm = vi.fn<() => Promise<boolean>>()
+      .mockImplementationOnce(() => {
+        entered();
+        return new Promise<boolean>(resolve => { approve = resolve; });
+      })
+      .mockResolvedValue(true);
+    const first = applyAppUpdate('1.2.1', updates, confirm);
     await ready;
     expect(await applyAppUpdate('1.2.1', updates)).toMatchObject({ ok: false, message: expect.stringContaining('en preparación') });
     approve(true);
     expect(await first).toMatchObject({ ok: true });
+    expect(confirm).toHaveBeenCalledTimes(2);
     expect(await applyAppUpdate('1.2.1', updates)).toMatchObject({ ok: false });
     expect(mocks.spawn).toHaveBeenCalledTimes(1);
+  });
+  it('no cierra otras instancias si falla la comprobación previa', async () => {
+    await publish();
+    expect(await applyAppUpdate('1.2.1', updates, async () => false)).toMatchObject({ ok: false });
+    expect(mocks.peers).not.toHaveBeenCalled();
+    expect(mocks.spawn).not.toHaveBeenCalled();
+  });
+  it('no lanza el instalador si aparecen cambios tras coordinar los cierres', async () => {
+    await publish();
+    const confirm = vi.fn<() => Promise<boolean>>().mockResolvedValueOnce(true).mockResolvedValueOnce(false);
+    expect(await applyAppUpdate('1.2.1', updates, confirm)).toMatchObject({ ok: false });
+    expect(mocks.peers).toHaveBeenCalledTimes(1);
+    expect(confirm).toHaveBeenCalledTimes(2);
+    expect(mocks.spawn).not.toHaveBeenCalled();
   });
   it('no elimina el staging de otra instalación y cancela si aparecen cambios antes de lanzar', async () => {
     await publish();

@@ -43,6 +43,10 @@ runs:
           }
           $output = Get-Content -Path $log -Raw
           $transient = $output -match '(?i)(HTTPError: Response code (429|500|502|503|504)|\b(ECONNRESET|ETIMEDOUT|EAI_AGAIN|ECONNREFUSED|ENOTFOUND)\b|Gateway Time-out)'
+          # Fallo temporal de extracción de cabeceras Node en el runner Windows.
+          # No confundirlo con un error de compilación C++ o de ABI.
+          $headerExtractionFailure = ($output -match '(?i)gyp ERR! error while extracting tarball TAR_ENTRY_ERROR ENOENT') -and ($output -match '(?i)node-gyp-tmp-') -and ($output -match '(?i)node-gyp|node-gyp rebuild')
+          $transient = $transient -or $headerExtractionFailure
           if (-not $transient -or $attempt -eq $maxAttempts) {
             Write-Error "npm ci falló con código $exitCode. Error no recuperable o máximo de intentos alcanzado."
             exit $exitCode
@@ -63,6 +67,15 @@ runs:
       shell: pwsh
       run: |
         node -e "const Sqlite=require('better-sqlite3');const db=new Sqlite(':memory:');console.log('SQLite disponible en Node '+process.version+': '+db.prepare('select sqlite_version() as version').get().version);db.close()"
+    - name: Auditoría de dependencias de producción (informe)
+      if: ${{ inputs.lane == 'calidad' }}
+      shell: pwsh
+      run: |
+        New-Item -ItemType Directory -Force -Path audit-results | Out-Null
+        npm audit --omit=dev --json --audit-level=low > audit-results/npm-production-audit.json
+        $auditCode = $LASTEXITCODE
+        node scripts/report-production-audit.mjs audit-results/npm-production-audit.json $auditCode report
+        exit $LASTEXITCODE
     - name: TypeScript de pruebas, Electron y E2E
       if: ${{ inputs.lane == 'calidad' }}
       shell: pwsh
@@ -80,7 +93,7 @@ runs:
       shell: pwsh
       run: |
         $timer = [System.Diagnostics.Stopwatch]::StartNew()
-        # Ensayo E2: conservar la suite y cobertura, comparar cuatro workers.
+        # T11B.4: cinco workers en CI, priorizando la mediana de duración.
         npm run test:coverage:ci
         $testExitCode = $LASTEXITCODE
         $timer.Stop()
@@ -108,13 +121,21 @@ runs:
     - name: Compilar Electron para las pruebas de escritorio
       if: ${{ inputs.lane == 'electron' }}
       shell: pwsh
-      run: npm run build
+      # Playwright usa el servidor Vite de desarrollo; el build de producción
+      # completo sigue siendo obligatorio en calidad.
+      run: npx --no-install tsc -p electron/tsconfig.json
     # La reconstrucción nativa cambia better-sqlite3 de ABI Node a ABI Electron.
     # Electron corre en un job aislado: nunca compromete las pruebas Vitest.
     - name: Preparar ABI Electron
       if: ${{ inputs.lane == 'electron' }}
       shell: pwsh
       run: npm run electron:rebuild
+    - name: Ensayo SQLite aislado (base temporal, ABI Electron)
+      if: ${{ inputs.lane == 'electron' }}
+      shell: pwsh
+      # Reutilizar la compilación del paso anterior, en el mismo job limpio.
+      # El comando npm autónomo conserva su propia compilación.
+      run: npx --no-install electron dist-electron/sqliteEngineSmoke.js
     - name: Todos los tests Electron, incluido Ticket y dos usuarios
       if: ${{ inputs.lane == 'electron' }}
       shell: pwsh

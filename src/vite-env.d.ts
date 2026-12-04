@@ -179,6 +179,7 @@ interface TraccionApi {
   notifyRendererReady?: () => void;
   getWindowsUser?: () => Promise<string>;
   getAppEnvironment?: () => Promise<'production' | 'test'>;
+  saveTestExport?: (buffer: ArrayBuffer, fileName: string) => Promise<{ ok: boolean; path?: string; message?: string }>;
   getAppVersion?: () => Promise<string>;
   requestSafeRestart?: (options?: { automatic?: boolean }) => Promise<{ ok: boolean; message?: string }>;
   getSqliteQueueDiagnostics?: () => Promise<{ queuedOperations: number; runningOperation: string | null; runningMs: number | null; timedOut: boolean }>;
@@ -226,7 +227,7 @@ interface TraccionApi {
   selectLoteriaExportDirectory?: () => Promise<string | null>;
   saveLoteriaCampaignExcel?: (payload: { year: number; directoryTemplate: string; fileName: string; buffer: ArrayBuffer; }) => Promise<{ ok: boolean; message: string; path: string | null }>;
   selectOperationalExcelBackupDirectory?: () => Promise<string | null>;
-  saveOperationalExcelBackup?: (payload: { directory: string; fileName: string; cleanupPrefix: string; buffer: ArrayBuffer; }) => Promise<{ ok: boolean; message: string; path: string | null }>;
+  saveOperationalExcelBackup?: (payload: { directory: string; fileName: string; cleanupPrefix: string; buffer: ArrayBuffer; manual?: boolean }) => Promise<{ ok: boolean; message: string; path: string | null }>;
   acquireRecordLock?: (payload: TraccionRecordLockPayload) => Promise<TraccionRecordLockResult>;
   heartbeatRecordLock?: (payload: TraccionRecordLockPayload) => Promise<TraccionRecordLockResult>;
   releaseRecordLock?: (payload: TraccionRecordLockPayload) => Promise<TraccionRecordLockResult>;

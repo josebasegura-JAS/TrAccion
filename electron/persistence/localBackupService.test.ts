@@ -1,9 +1,15 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFileSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { copyFile } from 'node:fs/promises';
+import Database, { type Database as SqliteDatabase } from 'better-sqlite3';
+import { CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
+import { createMigratedTestFixture } from './testFixtures.js';
+import { inspectAndEnsureDatabaseIdentity } from './databaseIdentity.js';
+import { getLocalBackupDatabasePath, isSharedSqliteBackupFileName } from './localBackups.js';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import type { Database } from 'better-sqlite3';
+import { afterAll, afterEach, beforeAll, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createDatabaseLockManager } from './databaseLockManager.js';
+import { readDatabasePreferences } from './databasePreferences.js';
 
 const testPaths = vi.hoisted(() => ({ userData: '' }));
 
@@ -36,13 +42,25 @@ import {
   type LocalBackupServiceDependencies,
 } from './localBackupService.js';
 
+let templateDir: string;
+let templatePath: string;
+let identity: ReturnType<typeof inspectAndEnsureDatabaseIdentity>['identity'];
+beforeAll(() => {
+  templateDir = mkdtempSync(path.join(tmpdir(), 'traccion-backup-schema-'));
+  templatePath = path.join(templateDir, 'schema.sqlite');
+  createMigratedTestFixture(templatePath);
+  identity = inspectAndEnsureDatabaseIdentity(templatePath, { allowLegacyBootstrap: true }).identity;
+});
+afterAll(() => rmSync(templateDir, { recursive: true, force: true }));
+
 function activeStatus(databasePath: string): DatabaseStatus {
   return {
     ready: true,
     engine: 'better-sqlite3',
     phase: 'active',
     path: databasePath,
-    schemaVersion: 1,
+    schemaVersion: CURRENT_SCHEMA_VERSION,
+    databaseUuid: identity.databaseUuid, applicationId: identity.applicationId, environment: identity.environment,
     isDefaultPath: false,
     lockPath: `${databasePath}.lock`,
   };
@@ -62,7 +80,7 @@ function buildDependencies(
   };
 
   return {
-    getDatabase: () => ({}) as Database,
+    getDatabase: () => ({ backup: (destination: string) => copyFile(databasePath, destination) }) as unknown as SqliteDatabase,
     getStatus: () => activeStatus(databasePath),
     acquireLock: acquireLock ?? (async () => lock),
     releaseLock: async () => undefined,
@@ -86,7 +104,7 @@ describe('localBackupService - cierre sin backup redundante', () => {
     rootDir = mkdtempSync(path.join(tmpdir(), 'traccion-local-backup-test-'));
     testPaths.userData = path.join(rootDir, 'user-data');
     databasePath = path.join(rootDir, 'traccion.sqlite');
-    writeFileSync(databasePath, 'sqlite-test-data', { encoding: 'utf8', flag: 'w' });
+    copyFileSync(templatePath, databasePath);
   });
 
   afterEach(() => {
@@ -129,6 +147,46 @@ describe('localBackupService - cierre sin backup redundante', () => {
     await flushing;
     expect(service.getRestartSafetySnapshot().activeBackupOperations).toBe(0);
     expect(service.getRestartSafetySnapshot().pendingBackupRevisions).toBe(0);
+  });
+
+  it('comunica al supervisor las transiciones de un backup periódico sin nuevas peticiones IPC', async () => {
+    vi.useFakeTimers();
+    const observed: Array<ReturnType<ReturnType<typeof createLocalBackupService>['getRestartSafetySnapshot']>> = [];
+    let complete!: () => void;
+    const settled = new Promise<void>(resolve => { complete = resolve; });
+    const service = createLocalBackupService({
+      ...buildDependencies(databasePath),
+      onBackupStateChanged: snapshot => {
+        observed.push(snapshot);
+        if (snapshot.activeBackupOperations === 0 && snapshot.queuedBackupOperations === 0 &&
+            snapshot.pendingBackupRevisions === 0) complete();
+      },
+    });
+    service.enqueueLocalBackup('save:test');
+    expect(observed[0].pendingBackupRevisions).toBe(1);
+    vi.advanceTimersByTime(15 * 60 * 1000);
+    await settled;
+    expect(observed.some(snapshot => snapshot.queuedBackupOperations === 1)).toBe(true);
+    expect(observed.some(snapshot => snapshot.activeBackupOperations === 1)).toBe(true);
+    expect(observed[observed.length - 1]).toEqual({
+      activeBackupOperations: 0, queuedBackupOperations: 0, pendingBackupRevisions: 0,
+    });
+  });
+
+  it('mantiene revisiones pendientes tras fallo de red y comunica recuperación al completar el reintento', async () => {
+    const deps = buildDependencies(databasePath);
+    const acquireLock = vi.fn(deps.acquireLock).mockRejectedValueOnce(new Error('LOCKED'));
+    const observer = vi.fn();
+    const service = createLocalBackupService({ ...deps, acquireLock, onBackupStateChanged: observer });
+    service.enqueueLocalBackup('save:test');
+    await service.flushPendingLocalBackup();
+    expect(observer).toHaveBeenLastCalledWith({
+      activeBackupOperations: 0, queuedBackupOperations: 0, pendingBackupRevisions: 1,
+    });
+    await service.flushPendingLocalBackup();
+    expect(observer).toHaveBeenLastCalledWith({
+      activeBackupOperations: 0, queuedBackupOperations: 0, pendingBackupRevisions: 0,
+    });
   });
 
   it('no crea backup de cierre si la sesión no ha modificado nada', async () => {
@@ -259,7 +317,8 @@ describe('localBackupService - cierre sin backup redundante', () => {
     expect(secondAcquire).toHaveBeenCalledTimes(1);
     expect(readdirSync(backupDirectory)).toEqual(previousBackup);
 
-    writeFileSync(databasePath, 'sqlite-test-data-updated');
+    const changed = new Database(databasePath);
+    try { changed.exec('CREATE TABLE backup_test_revision (id INTEGER)'); } finally { changed.close(); }
     second.enqueueLocalBackup('save:task_records');
     await second.flushPendingLocalBackup();
     expect(secondAcquire).toHaveBeenCalledTimes(2);
@@ -315,5 +374,54 @@ describe('localBackupService - cierre sin backup redundante', () => {
       expect(events).toEqual(['backup-inicia', 'backup-libera', 'escritura-entra']);
     },
   );
+
+  it('no confirma un backup manual que no consigue el bloqueo', async () => {
+    const service = createLocalBackupService(buildDependencies(databasePath, async () => { throw new Error('LOCKED'); }));
+    await expect(service.createManualLocalBackup()).rejects.toThrow('confirmar la copia SQLite manual');
+  });
+
+  it('conserva la copia válida y no propaga una instantánea fallida o inválida', async () => {
+    const initial = createLocalBackupService(buildDependencies(databasePath));
+    await initial.createManualLocalBackup();
+    const live = getLocalBackupDatabasePath();
+    const previous = readFileSync(live);
+    const shared = readdirSync(rootDir).filter(isSharedSqliteBackupFileName);
+    const dependencies = buildDependencies(databasePath);
+    const backup = vi.fn(async (destination: string) => { writeFileSync(destination, 'incompleta'); });
+    const failed = createLocalBackupService({ ...dependencies, getDatabase: () => ({ backup }) as unknown as SqliteDatabase });
+    await expect(failed.createManualLocalBackup()).rejects.toThrow('confirmar la copia SQLite manual');
+    expect(readFileSync(live)).toEqual(previous);
+    expect(readdirSync(rootDir).filter(isSharedSqliteBackupFileName)).toEqual(shared);
+    expect(readdirSync(path.dirname(live)).some(name => name.endsWith('.pending'))).toBe(false);
+    failed.enqueueLocalBackup('save:test');
+    await expect(failed.createShutdownLocalBackup()).rejects.toThrow();
+    expect(failed.getRestartSafetySnapshot().pendingBackupRevisions).toBe(1);
+    expect(readdirSync(rootDir).filter(isSharedSqliteBackupFileName)).toEqual(shared);
+    await failed.flushPendingLocalBackup();
+  });
+
+  it('permite cierre con SQLite verificada si fallan destinos adicionales, sin confirmar la revisión completa', async () => {
+    const blocked = path.join(rootDir, 'blocked-destination');
+    writeFileSync(blocked, 'not-a-directory');
+    const prefs = await readDatabasePreferences();
+    vi.mocked(readDatabasePreferences).mockResolvedValueOnce({
+      ...prefs, dailyLocalBackupEnabled: true, dailyLocalBackupDirectoryPath: blocked,
+      secondaryBackupDirectoryPath: blocked,
+    });
+    const service = createLocalBackupService(buildDependencies(databasePath));
+    service.enqueueLocalBackup('save:atomic');
+    const result = await service.createShutdownLocalBackup();
+    expect(result.incompleteDestinations).toEqual(['daily', 'secondary']);
+    expect(service.getRestartSafetySnapshot()).toEqual({
+      activeBackupOperations: 0, queuedBackupOperations: 0, pendingBackupRevisions: 1,
+    });
+    const folder = path.join(testPaths.userData, 'sqlite-local-backup', 'shutdown');
+    const sqlite = readdirSync(folder).find(name => name.endsWith('.sqlite'));
+    expect(sqlite).toBeDefined();
+    const copy = new Database(path.join(folder, sqlite!), { readonly: true, fileMustExist: true });
+    try { expect(copy.pragma('quick_check')).toEqual([{ quick_check: 'ok' }]); }
+    finally { copy.close(); }
+    expect(readdirSync(rootDir).filter(isSharedSqliteBackupFileName)).toHaveLength(1);
+  });
 
 });

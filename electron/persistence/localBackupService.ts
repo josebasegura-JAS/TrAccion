@@ -1,4 +1,7 @@
-import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
+import { getTraccionEnvironment } from './traccionEnvironment.js';
+import { getPersistenceUserDataPath } from './persistenceRuntime.js';
+import { resolveTestBackupRoot } from './testOutputPaths.js';
+import { mkdir, readFile, readdir, stat } from 'node:fs/promises';
 import path from 'node:path';
 import type { Database } from 'better-sqlite3';
 import { recordMultiuserMetric } from '../multiuserPerformanceDiagnostics.js';
@@ -11,7 +14,9 @@ import {
   resolveLocalBackupReference,
 } from './backupReference.js';
 import {
-  backupSqliteDatabase,
+  publishVerifiedSqliteSnapshot,
+  copyBackupAtomically,
+  writeBackupJsonAtomically,
   backupTimestampForFileName,
   getLocalBackupDatabasePath,
   getLocalBackupDirectory,
@@ -31,11 +36,10 @@ import {
 } from './localBackups.js';
 import {
   getConfiguredDatabaseDirectory,
-  getDatabasePathForDirectory,
   readDatabasePreferences,
 } from './databasePreferences.js';
 import { validateSqliteBackupForRestore } from './sqliteBackupValidation.js';
-import { restoreValidatedSqliteBackup } from './sqliteRestoreRollback.js';
+
 
 export interface PersistedStorageRecord {
   key: string;
@@ -79,6 +83,9 @@ export interface DatabaseStatus {
   lockPath: string;
   lock?: DatabaseLockInfo;
   message?: string;
+  environment?: string;
+  databaseUuid?: string;
+  applicationId?: string;
 }
 
 export interface RestoreLocalBackupResult {
@@ -102,6 +109,7 @@ export interface LocalBackupServiceDependencies {
   closeDatabaseAndReleaseLock: () => Promise<void>;
   activateDatabase: (directoryPath: string, isDefaultPath: boolean, seedFromDatabasePath: string | null) => Promise<DatabaseStatus>;
   enqueueErrorLogger?: (error: unknown) => void;
+  onBackupStateChanged?: (snapshot: ReturnType<LocalBackupService['getRestartSafetySnapshot']>) => void;
 }
 
 export interface ShutdownBackupMetrics {
@@ -111,12 +119,13 @@ export interface ShutdownBackupMetrics {
   localSqliteMs: number;
   sharedSqliteMs: number;
   dailySqliteMs: number;
+  incompleteDestinations?: ('daily' | 'secondary')[];
 }
 
 export interface LocalBackupService {
   enqueueLocalBackup: (reason: string) => void;
   flushPendingLocalBackup: () => Promise<void>;
-  createShutdownLocalBackup: () => Promise<ShutdownBackupMetrics>;
+  createShutdownLocalBackup: (options?: { finalClose?: boolean }) => Promise<ShutdownBackupMetrics>;
   createManualLocalBackup: () => Promise<void>;
   listLocalBackups: () => Promise<LocalBackupEntry[]>;
   getRestartSafetySnapshot: () => { activeBackupOperations: number; queuedBackupOperations: number; pendingBackupRevisions: number };
@@ -169,8 +178,23 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     pendingBackupRevisions: Math.max(0, backupRevision - backedUpRevision),
   });
 
+  // Observación síncrona, sin E/S de disco. Un fallo del observador no altera la copia.
+  const notifyBackupState = (): void => {
+    try { dependencies.onBackupStateChanged?.(getRestartSafetySnapshot()); }
+    catch (error) { console.warn('No se pudo comunicar el estado de los respaldos.', error); }
+  };
+
+  const snapshotIdentity = (status: DatabaseStatus) => ({
+    databaseUuid: status.databaseUuid ?? '', applicationId: status.applicationId ?? '',
+    environment: status.environment ?? '', schemaVersion: status.schemaVersion,
+  });
+
+  const backupRoot = async (status: DatabaseStatus): Promise<string | undefined> => getTraccionEnvironment() === 'test'
+    ? resolveTestBackupRoot(status, getPersistenceUserDataPath()) : undefined;
+
   const writeLocalBackupArtifacts = async (reason: string, force = false): Promise<boolean> => {
     activeBackupOperations += 1;
+    notifyBackupState();
     try {
     const currentDatabase = dependencies.getDatabase();
     const currentStatus = dependencies.getStatus();
@@ -179,7 +203,8 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     }
 
     const startedAt = Date.now();
-    const backupDirectory = getLocalBackupDirectory();
+    const root = await backupRoot(currentStatus);
+    const backupDirectory = getLocalBackupDirectory(root);
     await mkdir(backupDirectory, { recursive: true });
 
     // PR8B: compartir la misma cola exclusiva por ruta que las escrituras
@@ -223,64 +248,45 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
           };
           const serializedPayload = JSON.stringify(payload, null, 2);
 
-          const shouldRotateBackup = await shouldCreateRotatedLocalBackup(reason);
-
-          await writeFile(getLocalBackupJsonPath(), serializedPayload, 'utf8');
-          if (shouldRotateBackup) {
-            await writeFile(getRotatedLocalBackupJsonPath(backupTimestamp), serializedPayload, 'utf8');
-          }
-          await pruneRotatedLocalBackups('json');
+          const shouldRotateBackup = await shouldCreateRotatedLocalBackup(reason, root);
 
           let coreSqliteBackupOk = true;
-          const liveSnapshotPath = getLocalBackupDatabasePath();
+          const liveSnapshotPath = getLocalBackupDatabasePath(root);
+          // Fallar antes de publicar derivados si no existe una instantánea NUEVA.
+          // El archivo vigente no se toca hasta validar quick_check e identidad.
           try {
-            await backupSqliteDatabase(currentDatabase, currentStatus.path, liveSnapshotPath);
+            await publishVerifiedSqliteSnapshot(currentDatabase, liveSnapshotPath, snapshotIdentity(currentStatus));
+          } catch (error) {
+            console.warn('No se ha podido crear una instantánea SQLite nueva y verificada.', error);
+            return false;
+          }
+
+          try {
+            await writeBackupJsonAtomically(getLocalBackupJsonPath(root), serializedPayload);
             if (shouldRotateBackup) {
-              await copyFile(liveSnapshotPath, getRotatedLocalBackupDatabasePath(backupTimestamp));
+              await writeBackupJsonAtomically(getRotatedLocalBackupJsonPath(backupTimestamp, root), serializedPayload);
+              await copyBackupAtomically(liveSnapshotPath, getRotatedLocalBackupDatabasePath(backupTimestamp, root));
             }
-            await pruneRotatedLocalBackups('sqlite');
-          } catch (error) {
-            coreSqliteBackupOk = false;
-            console.warn('No se ha podido copiar la base SQLite activa al respaldo local.', error);
-          }
-
-          try {
+            await pruneRotatedLocalBackups('json', root);
+            await pruneRotatedLocalBackups('sqlite', root);
             await writeSharedSqliteBackup(currentStatus.path, backupTimestamp, liveSnapshotPath);
-          } catch (error) {
-            coreSqliteBackupOk = false;
-            console.warn('No se ha podido crear la copia SQLite en la carpeta compartida.', error);
-          }
-
-          try {
-            const dailyBackupPreferences = await readDatabasePreferences();
-            await writeDailyLocalBackup(
-              currentStatus.path,
-              dailyBackupPreferences,
-              getDailyLocalBackupWeekdayName,
-              liveSnapshotPath,
-            );
-          } catch (error) {
-            console.warn('No se ha podido crear la copia diaria local SQLite.', error);
-          }
-
-          try {
-            const secondaryDir = (await readDatabasePreferences()).secondaryBackupDirectoryPath;
+            const preferences = await readDatabasePreferences();
+            await writeDailyLocalBackup(currentStatus.path, preferences, getDailyLocalBackupWeekdayName, liveSnapshotPath, true);
+            const secondaryDir = getTraccionEnvironment() === 'test' ? null : preferences.secondaryBackupDirectoryPath;
             if (secondaryDir) {
               await mkdir(secondaryDir, { recursive: true });
-              await writeFile(path.join(secondaryDir, LOCAL_BACKUP_JSON_FILE_NAME), serializedPayload, 'utf8');
+              await writeBackupJsonAtomically(path.join(secondaryDir, LOCAL_BACKUP_JSON_FILE_NAME), serializedPayload);
               if (shouldRotateBackup) {
-                await writeFile(path.join(secondaryDir, `traccion-local-backup-${backupTimestamp}.json`), serializedPayload, 'utf8');
+                await writeBackupJsonAtomically(path.join(secondaryDir, `traccion-local-backup-${backupTimestamp}.json`), serializedPayload);
               }
-              await copyFile(liveSnapshotPath, path.join(secondaryDir, LOCAL_BACKUP_DATABASE_FILE_NAME));
+              await copyBackupAtomically(liveSnapshotPath, path.join(secondaryDir, LOCAL_BACKUP_DATABASE_FILE_NAME));
               if (shouldRotateBackup) {
-                await copyFile(
-                  liveSnapshotPath,
-                  path.join(secondaryDir, `traccion-local-backup-${backupTimestamp}.sqlite`),
-                );
+                await copyBackupAtomically(liveSnapshotPath, path.join(secondaryDir, `traccion-local-backup-${backupTimestamp}.sqlite`));
               }
             }
           } catch (error) {
-            console.warn('No se ha podido crear la copia de respaldo secundaria.', error);
+            coreSqliteBackupOk = false;
+            console.warn('La nueva instantánea SQLite existe, pero no se completaron todas las copias configuradas.', error);
           }
 
           if (coreSqliteBackupOk) {
@@ -293,7 +299,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
                 databaseMtimeMs: source.mtimeMs,
                 databaseCtimeMs: source.ctimeMs,
               };
-              await writeFile(sharedMarkerPath, JSON.stringify(marker), 'utf8');
+              await writeBackupJsonAtomically(sharedMarkerPath, JSON.stringify(marker));
             } catch (error) {
               console.warn('No se ha podido publicar la coordinación de copias SQLite; el siguiente equipo hará su propia copia.', error);
             }
@@ -317,6 +323,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     }
     } finally {
       activeBackupOperations -= 1;
+      notifyBackupState();
     }
   };
 
@@ -329,11 +336,13 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
       pendingLocalBackupReason = null;
 
       queuedBackupOperations += 1;
+      notifyBackupState();
       localBackupQueue = localBackupQueue
         .then(async () => {
           const ok = await writeLocalBackupArtifacts(reason);
           if (ok) {
             backedUpRevision = Math.max(backedUpRevision, revision);
+            notifyBackupState();
           } else {
             pendingLocalBackupReason = pendingLocalBackupReason ?? reason;
           }
@@ -345,6 +354,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
         })
         .finally(() => {
           queuedBackupOperations -= 1;
+          notifyBackupState();
           // Reintento siempre acotado a una nueva ventana, nunca un ciclo
           // rápido ante contención SMB. Si hubo nuevas escrituras durante
           // la copia también se incluyen en la siguiente ventana.
@@ -356,6 +366,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
 
   const enqueueLocalBackup = (reason: string): void => {
     backupRevision += 1;
+    notifyBackupState();
     pendingLocalBackupReason = pendingLocalBackupReason
       ? pendingLocalBackupReason.includes(reason) ? pendingLocalBackupReason : `${pendingLocalBackupReason}, ${reason}`
       : reason;
@@ -374,29 +385,26 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     if (backupRevision > backedUpRevision) {
       const revision = backupRevision;
       const ok = await writeLocalBackupArtifacts(reason ?? 'flush:pending');
-      if (ok) backedUpRevision = Math.max(backedUpRevision, revision);
+      if (ok) {
+        backedUpRevision = Math.max(backedUpRevision, revision);
+        notifyBackupState();
+      }
     }
   };
 
   const writeShutdownLocalBackupArtifacts = async (): Promise<ShutdownBackupMetrics> => {
     activeBackupOperations += 1;
+    notifyBackupState();
     try {
     const totalStartedAt = Date.now();
-    const emptyMetrics = (): ShutdownBackupMetrics => ({
-      totalMs: Date.now() - totalStartedAt,
-      prepareMs: 0,
-      jsonMs: 0,
-      localSqliteMs: 0,
-      sharedSqliteMs: 0,
-      dailySqliteMs: 0,
-    });
     const currentDatabase = dependencies.getDatabase();
     const currentStatus = dependencies.getStatus();
     if (!currentDatabase || !currentStatus.ready || currentStatus.phase !== 'active') {
-      return emptyMetrics();
+      throw new Error('No se puede confirmar el backup de cierre: SQLite no está activo.');
     }
 
-    const backupDirectory = getLocalShutdownBackupDirectory();
+    const root = await backupRoot(currentStatus);
+    const backupDirectory = getLocalShutdownBackupDirectory(root);
     await mkdir(backupDirectory, { recursive: true });
 
     // PR8B: compartir la misma cola exclusiva por ruta que las escrituras
@@ -410,7 +418,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
         } catch (error) {
           if (dependencies.isLockContentionError(error)) {
             console.info('Copia local SQLite omitida: base compartida ocupada temporalmente.');
-            return emptyMetrics();
+            throw new Error('No se puede confirmar el backup de cierre: base compartida ocupada.');
           }
           throw error;
         }
@@ -432,76 +440,47 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
           const serializedPayload = JSON.stringify(payload, null, 2);
           const prepareMs = Date.now() - prepareStartedAt;
 
-          // Se crea una única instantánea SQLite consistente. El resto de copias de
-          // cierre se derivan de ella para no lanzar varios backups nativos simultáneos
-          // sobre la misma conexión. El JSON puede escribirse en paralelo.
-          const jsonTask = (async () => {
-            const startedAt = Date.now();
-            await writeFile(getShutdownLocalBackupJsonPath(backupTimestamp), serializedPayload, 'utf8');
-            await pruneShutdownLocalBackups('json');
-            return Date.now() - startedAt;
-          })();
+          const shutdownSnapshotPath = getShutdownLocalBackupDatabasePath(backupTimestamp, root);
+          const localStartedAt = Date.now();
+          await publishVerifiedSqliteSnapshot(currentDatabase, shutdownSnapshotPath, snapshotIdentity(currentStatus));
+          await pruneShutdownLocalBackups('sqlite', root);
+          const localSqliteMs = Date.now() - localStartedAt;
 
-          const shutdownSnapshotPath = getShutdownLocalBackupDatabasePath(backupTimestamp);
-          const localSqliteTask = (async () => {
-            const startedAt = Date.now();
+          // Esperar cada publicación: no devolver ni cerrar la conexión mientras
+          // una tarea de copia siga ejecutándose después del fallo de otra.
+          const jsonStartedAt = Date.now();
+          await writeBackupJsonAtomically(getShutdownLocalBackupJsonPath(backupTimestamp, root), serializedPayload);
+          await pruneShutdownLocalBackups('json', root);
+          const jsonMs = Date.now() - jsonStartedAt;
+          const sharedStartedAt = Date.now();
+          await writeSharedSqliteBackup(currentStatus.path, backupTimestamp, shutdownSnapshotPath);
+          const sharedSqliteMs = Date.now() - sharedStartedAt;
+          const dailyStartedAt = Date.now();
+          const preferences = await readDatabasePreferences();
+          const incompleteDestinations: ('daily' | 'secondary')[] = [];
+          // La instantánea SQLite verificada, el JSON y la copia compartida
+          // ya existen. Los destinos adicionales no pueden impedir cerrar el
+          // handle, pero tampoco deben quedar registrados como completados.
+          try {
+            await writeDailyLocalBackup(currentStatus.path, preferences, getDailyLocalBackupWeekdayName, shutdownSnapshotPath, true);
+          } catch (error) {
+            incompleteDestinations.push('daily');
+            console.warn('Copia diaria de cierre pendiente.', error);
+          }
+          const dailySqliteMs = Date.now() - dailyStartedAt;
+          const secondaryDir = getTraccionEnvironment() === 'test' ? null : preferences.secondaryBackupDirectoryPath;
+          if (secondaryDir) {
             try {
-              await backupSqliteDatabase(currentDatabase, currentStatus.path, shutdownSnapshotPath);
-              await pruneShutdownLocalBackups('sqlite');
-              return { durationMs: Date.now() - startedAt, ok: true };
+              await mkdir(secondaryDir, { recursive: true });
+              await writeBackupJsonAtomically(path.join(secondaryDir, LOCAL_BACKUP_JSON_FILE_NAME), serializedPayload);
+              await copyBackupAtomically(shutdownSnapshotPath, path.join(secondaryDir, LOCAL_BACKUP_DATABASE_FILE_NAME));
             } catch (error) {
-              console.warn('No se ha podido crear la copia local de cierre SQLite.', error);
-              return { durationMs: Date.now() - startedAt, ok: false };
+              incompleteDestinations.push('secondary');
+              console.warn('Copia secundaria de cierre pendiente.', error);
             }
-          })();
-
-          const sharedSqliteTask = (async () => {
-            const startedAt = Date.now();
-            const localSnapshot = await localSqliteTask;
-            if (localSnapshot.ok) {
-              try {
-                await writeSharedSqliteBackup(currentStatus.path, backupTimestamp, shutdownSnapshotPath);
-              } catch (error) {
-                console.warn('No se ha podido crear la copia SQLite de cierre en la carpeta compartida.', error);
-              }
-            }
-            return Date.now() - startedAt;
-          })();
-
-          const dailySqliteTask = (async () => {
-            const startedAt = Date.now();
-            const localSnapshot = await localSqliteTask;
-            if (localSnapshot.ok) {
-              try {
-                const dailyBackupPreferences = await readDatabasePreferences();
-                await writeDailyLocalBackup(
-                  currentStatus.path,
-                  dailyBackupPreferences,
-                  getDailyLocalBackupWeekdayName,
-                  shutdownSnapshotPath,
-                );
-              } catch (error) {
-                console.warn('No se ha podido crear la copia diaria local SQLite de cierre.', error);
-              }
-            }
-            return Date.now() - startedAt;
-          })();
-
-          const [jsonMs, localSqliteResult, sharedSqliteMs, dailySqliteMs] = await Promise.all([
-            jsonTask,
-            localSqliteTask,
-            sharedSqliteTask,
-            dailySqliteTask,
-          ]);
-
-          return {
-            totalMs: Date.now() - totalStartedAt,
-            prepareMs,
-            jsonMs,
-            localSqliteMs: localSqliteResult.durationMs,
-            sharedSqliteMs,
-            dailySqliteMs,
-          };
+          }
+          return { totalMs: Date.now() - totalStartedAt, prepareMs, jsonMs, localSqliteMs, sharedSqliteMs, dailySqliteMs,
+            ...(incompleteDestinations.length ? { incompleteDestinations } : {}) };
         } finally {
           await dependencies.releaseLock(backupLockPath, backupLock).catch((error: unknown) => {
             console.warn('No se ha podido liberar el bloqueo SQLite de respaldo de cierre.', error);
@@ -511,16 +490,17 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     } catch (error) {
       if (dependencies.isLockContentionError(error)) {
         console.info('Copia de cierre omitida: lock ocupado al esperar la cola exclusiva.');
-        return emptyMetrics();
+        throw new Error('No se puede confirmar el backup de cierre: base compartida ocupada.');
       }
       throw error;
     }
     } finally {
       activeBackupOperations -= 1;
+      notifyBackupState();
     }
   };
 
-  const createShutdownLocalBackup = async (): Promise<ShutdownBackupMetrics> => {
+  const createShutdownLocalBackup = async (options?: { finalClose?: boolean }): Promise<ShutdownBackupMetrics> => {
     // El backup de cierre es más completo que el backup vivo pendiente. Si el
     // usuario cierra dentro de la ventana de debounce, no tiene sentido escribir
     // primero el mismo estado como backup vivo y repetirlo inmediatamente como
@@ -532,6 +512,11 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     const hadPendingChanges = pendingLocalBackupReason !== null;
     pendingLocalBackupReason = null;
     await localBackupQueue;
+    // El finally de una copia periódica puede haber rearmado el timer.
+    if (localBackupTimer) {
+      clearTimeout(localBackupTimer);
+      localBackupTimer = null;
+    }
 
     // Si esta sesión no ha modificado la base, o la última copia viva ya incluye
     // todas sus escrituras, el backup de cierre sería una repetición byte a byte.
@@ -541,8 +526,21 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
       return { totalMs: 0, prepareMs: 0, jsonMs: 0, localSqliteMs: 0, sharedSqliteMs: 0, dailySqliteMs: 0 };
     }
 
-    const metrics = await writeShutdownLocalBackupArtifacts();
-    return metrics;
+    const revision = backupRevision;
+    try {
+      const metrics = await writeShutdownLocalBackupArtifacts();
+      if (metrics.incompleteDestinations?.length) {
+        pendingLocalBackupReason = pendingLocalBackupReason ?? 'shutdown:incomplete-destinations';
+      } else {
+        backedUpRevision = Math.max(backedUpRevision, revision);
+        notifyBackupState();
+      }
+      return metrics;
+    } catch (error) {
+      pendingLocalBackupReason = pendingLocalBackupReason ?? 'shutdown:pending';
+      if (!options?.finalClose) schedulePendingBackup();
+      throw error;
+    }
   };
 
   const createManualLocalBackup = async (): Promise<void> => {
@@ -555,15 +553,24 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     await localBackupQueue;
     const revision = backupRevision;
     const ok = await writeLocalBackupArtifacts('manual-backup', true);
-    if (ok) backedUpRevision = Math.max(backedUpRevision, revision);
-    else schedulePendingBackup();
+    if (ok) {
+      backedUpRevision = Math.max(backedUpRevision, revision);
+      notifyBackupState();
+      pendingLocalBackupReason = null;
+    } else {
+      schedulePendingBackup();
+      throw new Error('No se ha podido confirmar la copia SQLite manual. Se conservan las copias anteriores que no se hayan sustituido correctamente.');
+    }
   };
 
   const listLocalBackups = async (): Promise<LocalBackupEntry[]> => {
-    await pruneRotatedLocalBackups('json');
-    await pruneRotatedLocalBackups('sqlite');
-    await pruneShutdownLocalBackups('json');
-    await pruneShutdownLocalBackups('sqlite');
+    const status = dependencies.getStatus();
+    if (getTraccionEnvironment() === 'test' && !status.ready) return [];
+    const root = await backupRoot(status);
+    await pruneRotatedLocalBackups('json', root);
+    await pruneRotatedLocalBackups('sqlite', root);
+    await pruneShutdownLocalBackups('json', root);
+    await pruneShutdownLocalBackups('sqlite', root);
 
     const readBackupEntries = async (
       backupDirectory: string,
@@ -604,8 +611,8 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     };
 
     const [localBackups, shutdownBackups] = await Promise.all([
-      readBackupEntries(getLocalBackupDirectory(), isLocalBackupFileName),
-      readBackupEntries(getLocalShutdownBackupDirectory(), isShutdownBackupFileName, `${LOCAL_SHUTDOWN_BACKUP_DIRECTORY_NAME}/`),
+      readBackupEntries(getLocalBackupDirectory(root), isLocalBackupFileName),
+      readBackupEntries(getLocalShutdownBackupDirectory(root), isShutdownBackupFileName, `${LOCAL_SHUTDOWN_BACKUP_DIRECTORY_NAME}/`),
     ]);
 
     return [...localBackups, ...shutdownBackups]
@@ -633,10 +640,12 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
 
   const restoreLocalBackup = async (fileName: string): Promise<RestoreLocalBackupResult> => {
     const currentStatus = dependencies.getStatus();
+    if (getTraccionEnvironment() === 'test') return { ok: false, status: currentStatus, message: 'Restauración desactivada en PRUEBAS.' };
+    const root = await backupRoot(currentStatus);
     const backupReference = resolveLocalBackupReference(
       fileName,
-      getLocalBackupDirectory(),
-      getLocalShutdownBackupDirectory(),
+      getLocalBackupDirectory(root),
+      getLocalShutdownBackupDirectory(root),
     );
 
     if (!backupReference) {
@@ -691,7 +700,6 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
           'No se puede restaurar una copia SQLite sin una base compartida configurada. Selecciona primero su ubicación en Ajustes.',
       };
     }
-    const targetDatabasePath = getDatabasePathForDirectory(configuredDirectory.directoryPath);
 
     try {
       const databasePreferences = await readDatabasePreferences();
@@ -703,24 +711,10 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
       return { ok: false, status: currentStatus, message };
     }
 
-    const restoreResult = await restoreValidatedSqliteBackup({
-      backupPath,
-      targetDatabasePath,
-      directoryPath: configuredDirectory.directoryPath,
-      isDefaultPath: configuredDirectory.isDefaultPath,
-      currentStatus,
-      dependencies,
-    });
-
-    if (restoreResult.ok) {
-      enqueueLocalBackup(`restore:${safeFileName}`);
-    }
-
-    return {
-      ok: restoreResult.ok,
-      status: restoreResult.status,
-      message: restoreResult.message,
-    };
+    // Un lock de operación no demuestra que los demás clientes SMB hayan
+    // cerrado sus handles. No reemplazar el fichero activo desde la aplicación.
+    return { ok: false, status: currentStatus,
+      message: 'Restauración física SQLite requiere mantenimiento exclusivo fuera de TrAcción, con todos los clientes cerrados y acceso al recurso controlado por el administrador. No se ha modificado la base.' };
   };
 
   return {

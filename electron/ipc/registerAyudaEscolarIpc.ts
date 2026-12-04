@@ -1,3 +1,8 @@
+import { cleanupAfterChild, terminateTimedOutChild } from '../childTermination.js';
+import { matchesConfiguredPath, readSharedPathSettings, schoolHelpDirectory } from './configuredPathPolicy.js';
+import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
+import { resolveTestOutputDirectory } from '../persistence/testOutputPaths.js';
+import { getSqliteStatus } from '../sqlitePersistenceFacade.js';
 import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
 import { spawn } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -47,25 +52,29 @@ async function runPowerShellJson(script: string, args: string[]): Promise<unknow
   const stamp = `${Date.now()}-${Math.round(Math.random() * 1_000_000)}`;
   const scriptPath = path.join(tmpdir(), `traccion-school-help-${stamp}.ps1`);
   await writeFile(scriptPath, script, 'utf8');
+  let failure: unknown;
   try {
     const output = await new Promise<string>((resolve, reject) => {
       const child = spawn('powershell.exe', [
         '-NoProfile', '-STA', '-ExecutionPolicy', 'Bypass', '-File', scriptPath, ...args,
-      ]);
+      ], { windowsHide: true });
       let stdout = '';
       let stderr = '';
       child.stdout.on('data', (chunk: Buffer) => { stdout += chunk.toString('utf8'); });
       child.stderr.on('data', (chunk: Buffer) => { stderr += chunk.toString('utf8'); });
-      child.on('error', reject);
+      const timer = setTimeout(() => {
+        reject(terminateTimedOutChild(child, 'Outlook no respondió en 60 segundos. Comprueba si hay documentos parcialmente archivados antes de repetir.'));
+      }, 60_000);
+      child.on('error', error => { clearTimeout(timer); reject(error); });
       child.on('close', (code) => {
+        clearTimeout(timer);
         if (code === 0) resolve(stdout.trim());
         else reject(new Error(stderr.trim() || stdout.trim() || `PowerShell terminó con código ${code ?? 'desconocido'}.`));
       });
     });
     return output ? JSON.parse(output) : null;
-  } finally {
-    await rm(scriptPath, { force: true });
-  }
+  } catch (error) { failure = error; throw error; }
+  finally { await cleanupAfterChild(failure, () => rm(scriptPath, { force: true })); }
 }
 
 const SCHOOL_HELP_INSPECT_SCRIPT = String.raw`
@@ -164,11 +173,14 @@ async function withTemporaryMsg(
   await mkdir(tempDirectory, { recursive: true });
   const msgPath = path.join(tempDirectory, safeName);
   await writeFile(msgPath, Buffer.from(buffer));
+  let failure: unknown;
   try { return await action(msgPath); }
-  finally { await rm(tempDirectory, { recursive: true, force: true }); }
+  catch (error) { failure = error; throw error; }
+  finally { await cleanupAfterChild(failure, () => rm(tempDirectory, { recursive: true, force: true })); }
 }
 
 async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): Promise<SchoolHelpResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Outlook real desactivado en PRUEBAS (Ayuda escolar).' };
   if (process.platform !== 'win32') return { ok: false, message: 'La lectura de Outlook solo está disponible en Windows.' };
   if (!isArrayBufferLike(buffer)) return { ok: false, message: 'El contenido del correo no es válido.' };
   try {
@@ -199,14 +211,15 @@ async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): 
 }
 
 async function archiveSchoolHelpMessage(payload: SchoolHelpArchivePayload): Promise<SchoolHelpResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Archivado mediante Outlook real desactivado en PRUEBAS (Ayuda escolar).' };
   if (process.platform !== 'win32') return { ok: false, message: 'El archivado de Outlook solo está disponible en Windows.' };
   if (!payload || typeof payload.fileName !== 'string' || !isArrayBufferLike(payload.buffer) || typeof payload.basePath !== 'string' || typeof payload.employeeName !== 'string') {
     return { ok: false, message: 'Datos de archivado no válidos.' };
   }
-  const basePath = payload.basePath.trim();
-  if (!basePath) return { ok: false, message: 'Configura primero la carpeta de Ayuda escolar.' };
   const employeeName = sanitizeFileStem(payload.employeeName);
   try {
+    const basePath = schoolHelpDirectory(await readSharedPathSettings());
+    if (!matchesConfiguredPath(payload.basePath, [basePath])) throw new Error('La carpeta no coincide con la configuración compartida de Ayuda escolar. Guarda primero la ruta en Ajustes.');
     const raw = await withTemporaryMsg(payload.fileName, payload.buffer, (msgPath) => runPowerShellJson(SCHOOL_HELP_ARCHIVE_SCRIPT, [msgPath, basePath, employeeName]));
     const list = raw == null ? [] : Array.isArray(raw) ? raw : [raw];
     const files = list.map((item) => {
@@ -222,6 +235,7 @@ async function archiveSchoolHelpMessage(payload: SchoolHelpArchivePayload): Prom
 
 export function registerAyudaEscolarIpc(): void {
   ipcMain.handle('ayuda-escolar:select-folder', async (event) => {
+    if (getTraccionEnvironment() === 'test') return resolveTestOutputDirectory(getSqliteStatus(), 'documentos', 'ayuda-escolar');
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = { title: 'Seleccionar carpeta de Ayuda escolar', properties: ['openDirectory', 'createDirectory'] };
     const result = browserWindow ? await dialog.showOpenDialog(browserWindow, options) : await dialog.showOpenDialog(options);

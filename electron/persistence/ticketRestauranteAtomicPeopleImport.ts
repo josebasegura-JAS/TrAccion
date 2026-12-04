@@ -1,4 +1,4 @@
-import SqliteDatabase from 'better-sqlite3';
+import { openSqliteDatabase } from './sqliteConnection.js';
 import type { Database } from 'better-sqlite3';
 import { randomUUID } from 'node:crypto';
 import {
@@ -93,6 +93,7 @@ function updateRefreshMetadata(db: Database): void {
 export async function importTicketRestaurantePeopleAtomically(
   status: AtomicTicketImportDatabaseStatus,
   payload: AtomicTicketPeopleImportPayload,
+  onCommitted?: () => void,
 ): Promise<AtomicTicketPeopleImportResult> {
   if (
     !status.ready ||
@@ -117,7 +118,7 @@ export async function importTicketRestaurantePeopleAtomically(
 
   try {
     return await lockManager.withDatabaseOperationLock(status.path, async () => {
-      const db = new SqliteDatabase(status.path, { fileMustExist: true, timeout: 15_000 });
+      const db = openSqliteDatabase(status.path, { busyTimeoutMs: 15_000, existingActiveDatabase: true });
       try {
         const transaction = db.transaction((): AtomicTicketPeopleImportResult => {
           for (const calendar of payload.calendars) {
@@ -159,7 +160,9 @@ export async function importTicketRestaurantePeopleAtomically(
           };
         });
 
-        return transaction();
+        const result = transaction();
+        if (result.ok) onCommitted?.();
+        return result;
       } finally {
         db.close();
       }
