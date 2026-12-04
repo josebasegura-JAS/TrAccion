@@ -165,18 +165,8 @@ function explainMonthResult(
     return `Los descuentos aplicados (${detail.ausenciasAplicadas}) absorben los ${detail.diasTeoricos} días teóricos`;
   }
   if (tickets === 0) return 'El cálculo del mes da 0; revisa descuentos y regularizaciones';
-  if (kind === 'forecast') return 'Previsión según calendario, sin incidencias futuras';
+  if (kind === 'forecast') return 'Previsión según calendario e incidencias ya registradas';
   return 'Cálculo del mes con las incidencias registradas';
-}
-
-function buildForecastConfig(config: TicketRestaurantConfig): TicketRestaurantConfig {
-  return {
-    ...config,
-    // La previsión anual representa derecho teórico por calendario. No anticipa
-    // deudas, regularizaciones, ausencias ni notas de gasto todavía inexistentes.
-    manualDebts: [],
-    debtRegularizations: [],
-  };
 }
 
 function buildEmployeeAreaMap(employees: readonly Employee[]): Map<string, string> {
@@ -392,7 +382,6 @@ export function TicketRestauranteAnnualBalance({
 
   const peopleRows = useMemo<AnnualPersonRow[]>(() => {
     const byEmployee = new Map<string, AnnualPersonRow>();
-    const forecastConfig = buildForecastConfig(config);
 
     for (let month = 1; month <= 12; month += 1) {
       const key = `${year}-${String(month).padStart(2, '0')}`;
@@ -400,17 +389,16 @@ export function TicketRestauranteAnnualBalance({
       if (monthKind === 'inactive') continue;
       const snapshot = monthKind === 'actual' && isYearClosed ? config.monthlySnapshots?.[key] : undefined;
       const monthPeople = ticketPeopleForAnnualMonth(people, year, month, baselineImportMonth);
-      const effectiveConfig = monthKind === 'forecast' ? forecastConfig : config;
       const calculation = snapshot
         ? null
         : calculateMonthlyTicketOrder(
             monthPeople,
             calendars,
-            monthKind === 'forecast' ? [] : absences,
-            effectiveConfig,
+            absences,
+            config,
             year,
             month,
-            monthKind === 'forecast' ? [] : manutenciones,
+            manutenciones,
           );
       const sourceRows = snapshot
         ? snapshot.rows.map((row) => ({
@@ -669,7 +657,7 @@ export function TicketRestauranteAnnualBalance({
               <BarChart3 className="h-5 w-5 text-blue-500" />
               <h2 className="text-lg font-black text-metro-text">Balance anual de tickets restaurante</h2>
             </div>
-            <p className="mt-1 text-xs text-metro-muted">Real acumulado y previsión hasta diciembre. Los meses transcurridos descuentan ausencias y notas de gasto; los futuros se proyectan según cada calendario.</p>
+            <p className="mt-1 text-xs text-metro-muted">Real acumulado y previsión hasta diciembre. Los meses transcurridos descuentan ausencias y notas de gasto; los futuros se proyectan según cada calendario y las incidencias y deudas conocidas.</p>
           </div>
           <div className="flex flex-wrap items-end gap-2">
             <label className="text-[11px] font-bold uppercase tracking-wide text-metro-muted">
@@ -698,7 +686,7 @@ export function TicketRestauranteAnnualBalance({
           {isYearClosed
             ? `Ejercicio cerrado${yearClosure?.closedAt ? ` el ${new Date(yearClosure.closedAt).toLocaleDateString('es-ES')}` : ''}. El histórico permanece fijo hasta que lo reabras.`
             : year === new Date().getFullYear()
-              ? 'Ejercicio en curso: verde = real/en curso con incidencias registradas; amarillo = previsión futura por calendario, sin anticipar ausencias ni notas de gasto.'
+              ? 'Ejercicio en curso: verde = real/en curso con incidencias registradas; amarillo = previsión futura con calendario e incidencias y deudas registradas.'
               : canCloseYear
                 ? 'Ejercicio abierto: puedes incorporar regularizaciones retroactivas y cerrarlo cuando la información sea definitiva.'
                 : 'Ejercicio futuro: todavía no hay datos que cerrar.'}
@@ -862,7 +850,7 @@ export function TicketRestauranteAnnualBalance({
 
       <div className="grid gap-2 lg:grid-cols-[1fr_auto]">
         <div className="rounded-xl border border-blue-500/20 bg-blue-500/5 px-3 py-2 text-xs text-metro-muted">
-          <strong className="text-metro-text">Criterio:</strong> en 2026 el histórico comienza en mayo. La carga masiva inicial de personas se trata como plantilla de partida aunque se realizara después; las incorporaciones posteriores mantienen su mes real de alta en Ticket Restaurante. Los meses transcurridos y el actual se calculan con incidencias registradas y los futuros son previsión por calendario. Al cerrar el ejercicio se guarda una fotografía definitiva.
+          <strong className="text-metro-text">Criterio:</strong> en 2026 el histórico comienza en mayo. La carga masiva inicial de personas se trata como plantilla de partida aunque se realizara después; las incorporaciones posteriores mantienen su mes real de alta en Ticket Restaurante. Los meses transcurridos y el actual se calculan con incidencias registradas y los futuros son previsión por calendario con las incidencias y deudas ya registradas. Al cerrar el ejercicio se guarda una fotografía definitiva.
         </div>
         <div className="flex items-center rounded-xl border border-metro-border bg-metro-panel px-3 py-2 text-xs text-metro-muted">
           <Users className="mr-2 h-4 w-4 text-blue-500" /> {peopleRows.filter((row) => row.area === 'Sin área').length} persona(s) sin área asignada
@@ -889,7 +877,7 @@ export function TicketRestauranteAnnualBalance({
                 <thead className="bg-metro-surface/80 text-metro-muted"><tr><th className="px-2 py-2 text-left">Mes</th><th className="px-2 py-2 text-left">Estado</th><th className="px-2 py-2 text-left">Calendario</th><th className="px-2 py-2 text-right">Días calendario</th><th className="px-2 py-2 text-right">Ausencias</th><th className="px-2 py-2 text-right">Notas gasto</th><th className="px-2 py-2 text-right">Deuda arrastrada</th><th className="px-2 py-2 text-right">Descuentos aplicados</th><th className="px-2 py-2 text-right">Deuda pendiente</th><th className="px-2 py-2 text-right">Tickets</th><th className="px-2 py-2 text-right">Importe</th><th className="px-2 py-2 text-left">Comprobación</th></tr></thead>
                 <tbody>{MONTHS.map((monthLabel, index) => { const detail = selectedPerson.monthlyDetails[index]; const kind = selectedPerson.monthlyKinds[index]; return (<tr className={`border-t border-metro-border/70 ${kind === 'inactive' ? 'bg-slate-400/[0.03]' : kind === 'forecast' ? 'bg-amber-400/[0.06]' : 'bg-emerald-500/[0.05]'}`} key={monthLabel}><td className="px-2 py-2 font-bold text-metro-text">{monthLabel}</td><td className={`px-2 py-2 font-semibold ${kind === 'forecast' ? 'text-amber-500' : kind === 'inactive' ? 'text-slate-500' : 'text-emerald-500'}`}>{kind === 'inactive' ? 'Fuera histórico / sin vigencia' : kind === 'forecast' ? 'Previsión' : kind === 'current' ? 'En curso' : 'Real'}</td><td className="px-2 py-2 text-metro-muted">{detail?.calendario || '—'}</td><td className="px-2 py-2 text-right tabular-nums">{detail?.diasTeoricos ?? '—'}</td><td className="px-2 py-2 text-right tabular-nums">{detail?.ausenciasMes ?? '—'}</td><td className="px-2 py-2 text-right tabular-nums">{detail?.hojasGastoMes ?? '—'}</td><td className="px-2 py-2 text-right tabular-nums">{detail?.deudaEntrante ?? '—'}</td><td className="px-2 py-2 text-right tabular-nums">{detail?.ausenciasAplicadas ?? '—'}</td><td className="px-2 py-2 text-right tabular-nums">{detail?.deudaPendiente ?? '—'}</td><td className="px-2 py-2 text-right font-black tabular-nums text-metro-text">{kind === 'inactive' ? '—' : selectedPerson.monthlyTickets[index]}</td><td className="px-2 py-2 text-right font-bold tabular-nums text-metro-text">{kind === 'inactive' ? '—' : formatCurrency(selectedPerson.monthlyAmounts[index])}</td><td className="max-w-[280px] px-2 py-2 text-left text-metro-muted">{explainMonthResult(detail, kind, selectedPerson.monthlyTickets[index], selectedPerson.manual)}</td></tr>); })}</tbody>
               </table>
-              <p className="mt-3 text-[11px] text-metro-muted">En los meses futuros no se anticipan ausencias, notas de gasto ni regularizaciones: la previsión se basa únicamente en el calendario y la vigencia conocida.</p>
+              <p className="mt-3 text-[11px] text-metro-muted">La previsión incluye las ausencias, notas de gasto y regularizaciones ya registradas; no anticipa incidencias desconocidas.</p>
           </ModalBody>
         </ModalShell>
       ) : null}

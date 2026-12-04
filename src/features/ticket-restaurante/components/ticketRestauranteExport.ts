@@ -268,9 +268,13 @@ export async function exportTicketRestaurantLoadWorkbook({
     throw new Error('La exportación “A cargar” no está disponible en este entorno.');
   }
 
+  const eligible = calculationRows.filter(row => !row.excludedFromOrder && row.ticketsFinales > 0);
+  if (!eligible.length) throw new Error('No hay personas con tickets pendientes de cargar.');
+  const missingDni = eligible.filter(row => !row.dni?.trim());
+  if (missingDni.length) throw new Error('Falta el DNI de: ' + missingDni.map(row => `${row.nombreApellidos} (${row.empleado})`).join(', ') + '. Completa estos datos antes de exportar.');
   const monthLabel = String(month).padStart(2, '0');
   const result = await openLoadWorkbook({
-    rows: sortMonthlyCalculationRowsForLoad(calculationRows).map((row) => ({
+    rows: sortMonthlyCalculationRowsForLoad(eligible).map((row) => ({
       nombre: row.nombre,
       apellido1: row.apellido1,
       apellido2: row.apellido2,
