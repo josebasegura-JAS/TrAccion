@@ -19,7 +19,7 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 03 | Ticket Restaurante · prevención de errores | integrada | [#636](https://github.com/josebasegura-JAS/TrAccion/pull/636) | `746ff49c193a76dd89334f918ac7f4bc013846ea` |
 | 04 | Protección de borradores y navegación | integrada | [#637](https://github.com/josebasegura-JAS/TrAccion/pull/637) | `538f6e4143ca742026a46946e3478b936bc3e2eb` |
 | 05 | Contratos funcionales y UX | integrada | [#638](https://github.com/josebasegura-JAS/TrAccion/pull/638) | `5ddadba35d9c3bf52be450680ca2bd3dda169f03` |
-| 06 | Patrones de pantalla y componentes | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/06-patrones-pantalla) | — |
+| 06 | Patrones de pantalla y componentes | validando | [#639](https://github.com/josebasegura-JAS/TrAccion/pull/639) | — |
 | 07 | Feedback y estados | pendiente | — | — |
 | 08 | Ticket Restaurante · reorganización principal | pendiente | — | — |
 | 09 | Ticket Restaurante · integración de entradas | pendiente | — | — |
@@ -79,4 +79,5 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - La barra compartida reserva espacio razonable para los filtros y permite que las acciones pasen a otra línea; no se introduce una biblioteca de diseño adicional.
 - `PageHeader`, `DataTable`, `CompactTable`, `Field` y `ActionButton` ya ofrecen los patrones requeridos. Se mantienen como referencia sin migraciones masivas ni cambios de lógica. Las migraciones específicas de tablas y formularios se reservan para las actuaciones por módulo.
 - Se añaden pruebas del contrato de `Toolbar` (composición, eventos y grupos opcionales). Pendiente la ejecución en GitHub Actions; no se dispone de un checkout local actualizado en esta sesión.
+- Primera ejecución de CI: calidad, Vitest y Electron aprobados; web agotó los 5 s esperando la cabecera de Plantilla. El contexto de Playwright mostraba «Abriendo módulo… Plantilla», sin error de render. Se alinea el margen de espera de la cabecera con los 20 s ya previstos para el contenido del módulo, manteniendo las aserciones y el límite total de 30 s. Pendiente nueva validación; no se ha modificado la sincronización ni la lógica de navegación.
 - Siguiente actuación tras validar e integrar esta PR: feedback y estados (07).
