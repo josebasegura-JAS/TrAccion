@@ -9,7 +9,9 @@ test('muestra Inicio y permite consultar Plantilla sin SQLite compartida', async
   await page.getByRole('button', { name: 'Personas', exact: true }).click();
   await page.getByRole('navigation', { name: 'Opciones de Personas' })
     .getByRole('button', { name: 'Plantilla', exact: true }).click();
-  await expect(page.getByRole('heading', { name: 'Plantilla', exact: true })).toBeVisible();
+  // La primera navegación carga el registro de stores de forma diferida en Vite.
+  // Usar el mismo margen de carga que la comprobación del contenido del módulo.
+  await expect(page.getByRole('heading', { name: 'Plantilla', exact: true })).toBeVisible({ timeout: 20_000 });
   await expect(page.locator('#plantilla').getByText('Personas en plantilla', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });
