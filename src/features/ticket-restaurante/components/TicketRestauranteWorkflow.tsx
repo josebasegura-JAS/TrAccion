@@ -9,7 +9,6 @@ import {
   Plus,
   X,
   Check,
-  Euro,
   ReceiptText,
   Settings,
   Ticket,
