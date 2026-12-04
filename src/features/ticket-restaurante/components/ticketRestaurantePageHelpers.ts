@@ -160,15 +160,6 @@ export function currentTicketMonth(): number {
   return new Date().getMonth() + 1;
 }
 
-export function addTicketYearMonth(
-  year: number,
-  month: number,
-  offset: number,
-): { year: number; month: number } {
-  const date = new Date(Date.UTC(year, month - 1 + offset, 1));
-  return { year: date.getUTCFullYear(), month: date.getUTCMonth() + 1 };
-}
-
 export function withTicketWorkflowReview(
   config: TicketRestaurantConfig,
   year: number,

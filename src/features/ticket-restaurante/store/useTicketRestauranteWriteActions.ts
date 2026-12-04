@@ -1,3 +1,4 @@
+import { invalidateChangedTicketAbsenceReviews } from '../domain/ticketAbsenceReview';
 import { withSharedModuleLocks } from '../../../services/sharedModuleLock';
 import type {
   TicketCalendarDraft,
@@ -67,6 +68,15 @@ export function useTicketRestauranteWriteActions() {
   const removeManutencion = useTicketRestauranteStore((state) => state.removeManutencion);
   const importPeople = useTicketRestauranteStore((state) => state.importPeople);
 
+  const invalidateAbsenceReviews = async (
+    after: (current: TicketRestaurantAbsence[]) => TicketRestaurantAbsence[],
+  ): Promise<{ ok: boolean; message?: string }> => {
+    const { config, absences } = useTicketRestauranteStore.getState();
+    const nextConfig = invalidateChangedTicketAbsenceReviews(config, absences, after(absences));
+    if (nextConfig === config) return { ok: true };
+    return updateConfig(nextConfig);
+  };
+
   return {
     createCalendar: async (draft: TicketCalendarDraft): Promise<CreateCalendarResult> => {
       try {
@@ -93,9 +103,21 @@ export function useTicketRestauranteWriteActions() {
         'No se ha podido actualizar el día del calendario.',
       ),
     saveAbsences: (absences: TicketRestaurantAbsence[]) =>
-      runGuarded(() => saveAbsences(absences), 'No se han podido guardar las ausencias.'),
+      runGuarded(async () => {
+        // Si hay conflicto en la revisión, mantiene intactas las ausencias.
+        // Si después falla el guardado, el control queda pendiente de revisión.
+        const reviewResult = await invalidateAbsenceReviews(() => absences);
+        if (!reviewResult.ok) return reviewResult;
+        return saveAbsences(absences);
+      }, 'No se han podido guardar las ausencias.'),
     removeAbsence: (id: string) =>
-      runGuarded(() => removeAbsence(id), 'No se ha podido eliminar la ausencia.'),
+      runGuarded(async () => {
+        const reviewResult = await invalidateAbsenceReviews((absences) =>
+          absences.filter((absence) => absence.id !== id),
+        );
+        if (!reviewResult.ok) return reviewResult;
+        return removeAbsence(id);
+      }, 'No se ha podido eliminar la ausencia.'),
     upsertPerson: (draft: TicketPersonDraft) =>
       runGuarded(() => upsertPerson(draft), 'No se ha podido guardar la persona.'),
     removePerson: (empleado: string) =>

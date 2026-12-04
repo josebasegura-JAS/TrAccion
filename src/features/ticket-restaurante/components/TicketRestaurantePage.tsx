@@ -1,5 +1,6 @@
 import { CalendarDays, RotateCcw, Save } from 'lucide-react';
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { addMonths as addTicketYearMonth } from '../domain/ticketDates';
 import { useTicketRestauranteWriteActions } from '../store/useTicketRestauranteWriteActions';
 import {
   buildTicketDebtRegularization,
@@ -67,7 +68,6 @@ import {
 } from './TicketRestauranteOperationalModals';
 import { TICKET_RESTAURANTE_HELP_SECTIONS, MONTH_OPTIONS } from './ticketRestaurantePageConfig';
 import {
-  addTicketYearMonth,
   currentTicketMonth,
   currentTicketYear,
   formatManutencionMonth,
@@ -345,20 +345,15 @@ export function TicketRestaurantePage({
   );
 
 
+  const workflowAbsencePeriod = useMemo(
+    () => addTicketYearMonth(calculationYear, calculationMonth, -1),
+    [calculationMonth, calculationYear],
+  );
   const workflowAbsenceCount = useMemo(
-    () =>
-      filterTicketRestaurantAbsencesByMonth(absences, calculationYear, calculationMonth).filter(
-        (absence) =>
-          calculateTicketAbsenceMonthImpact(
-            absence,
-            people,
-            visibleCalendars,
-            config,
-            calculationYear,
-            calculationMonth,
-          ).diasTicketMes > 0,
-      ).length,
-    [absences, calculationMonth, calculationYear, config, people, visibleCalendars],
+    () => filterTicketRestaurantAbsencesByMonth(
+      absences, workflowAbsencePeriod.year, workflowAbsencePeriod.month,
+    ).length,
+    [absences, workflowAbsencePeriod],
   );
   const workflowManutencionCount = useMemo(
     () =>
@@ -949,15 +944,6 @@ export function TicketRestaurantePage({
           { type: 'info' },
         );
       }
-
-      const workflowResult = await updateConfig(
-        withTicketWorkflowReview(config, absenceYear, absenceMonth, 'absencesReviewed', false),
-      );
-      if (!workflowResult.ok) {
-        toast.warning(
-          'Las ausencias se han guardado, pero no se ha podido actualizar el estado de revisión del mes.',
-        );
-      }
     } finally {
       setIsAbsenceSaving(false);
     }
@@ -975,11 +961,7 @@ export function TicketRestaurantePage({
       const result = await removeAbsence(absenceId);
       if (!result.ok) {
         await alert(result.message ?? 'No se ha podido eliminar la ausencia.');
-        return;
       }
-      await updateConfig(
-        withTicketWorkflowReview(config, absenceYear, absenceMonth, 'absencesReviewed', false),
-      );
     })();
   };
 
@@ -1312,6 +1294,7 @@ export function TicketRestaurantePage({
           activeCalendars={visibleCalendars.filter((calendar) => calendar.activo).length}
           activePeople={workflowActivePeople}
           absenceCount={workflowAbsenceCount}
+          absencePeriodLabel={formatManutencionMonth(workflowAbsencePeriod.year, workflowAbsencePeriod.month)}
           absencesReviewed={workflowReview.absencesReviewed}
           calculation={monthCalculation}
           initialOrderedTickets={config.monthlyOrders?.[`${calculationYear}-${String(calculationMonth).padStart(2, '0')}`]?.totalTickets}
@@ -1339,9 +1322,8 @@ export function TicketRestaurantePage({
           manualDebtsReviewed={workflowReview.manualDebtsReviewed}
           month={calculationMonth}
           onImportAbsences={() => {
-            const previous = addTicketYearMonth(calculationYear, calculationMonth, -1);
-            setAbsenceYear(previous.year);
-            setAbsenceMonth(previous.month);
+            setAbsenceYear(workflowAbsencePeriod.year);
+            setAbsenceMonth(workflowAbsencePeriod.month);
             setActiveSubview('ausencias');
             fileInputRef.current?.click();
           }}
@@ -1353,18 +1335,20 @@ export function TicketRestaurantePage({
             setActiveSubview('personas');
             peopleFileInputRef.current?.click();
           }}
-          onMonthChange={(nextMonth) => {
+          onPeriodChange={(nextYear, nextMonth) => {
+            setCalculationYear(nextYear);
             setCalculationMonth(nextMonth);
-            const previous = addTicketYearMonth(calculationYear, nextMonth, -1);
+            const previous = addTicketYearMonth(nextYear, nextMonth, -1);
             setAbsenceYear(previous.year);
             setAbsenceMonth(previous.month);
+            setManutencionImputationYear(nextYear);
             setManutencionImputationMonth(nextMonth);
+            setManutencionYear(nextYear);
             setManutencionMonth(nextMonth);
           }}
           onOpenAbsences={() => {
-            const previous = addTicketYearMonth(calculationYear, calculationMonth, -1);
-            setAbsenceYear(previous.year);
-            setAbsenceMonth(previous.month);
+            setAbsenceYear(workflowAbsencePeriod.year);
+            setAbsenceMonth(workflowAbsencePeriod.month);
             setActiveSubview('ausencias');
           }}
           onOpenCalendars={() => setActiveSubview('calendarios')}
@@ -1377,14 +1361,6 @@ export function TicketRestaurantePage({
           onOpenPrice={() => setIsPriceModalOpen(true)}
           onOpenRules={() => setIsRulesModalOpen(true)}
           onReviewChange={(kind, checked) => void handleWorkflowReviewChange(kind, checked)}
-          onYearChange={(nextYear) => {
-            setCalculationYear(nextYear);
-            const previous = addTicketYearMonth(nextYear, calculationMonth, -1);
-            setAbsenceYear(previous.year);
-            setAbsenceMonth(previous.month);
-            setManutencionImputationYear(nextYear);
-            setManutencionYear(nextYear);
-          }}
           year={calculationYear}
         />
       ) : activeSubview === 'calendarios' ? (
@@ -1613,7 +1589,10 @@ export function TicketRestaurantePage({
               toast.error(absenceResult.message ?? 'No se han podido actualizar las ausencias existentes.');
               return;
             }
-            const configResult = await updateConfig({ ...config, absenceTypeRules: rules });
+            const configResult = await updateConfig({
+              ...useTicketRestauranteStore.getState().config,
+              absenceTypeRules: rules,
+            });
             if (!configResult.ok) {
               toast.error(configResult.message ?? 'No se han podido guardar las reglas de ausencia.');
               return;
