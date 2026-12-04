@@ -215,9 +215,16 @@ test('Ticket Restaurante conserva periodos distintos para pedido, manutenciones 
     await reviewPanel.getByRole('button', { name: 'Volver al periodo de revisión', exact: true }).click();
     await expect(expenseMonth).toHaveValue('1');
     await expect(expenseYear).toHaveValue('2027');
-    await review.check();
+    // La casilla controlada refleja la revisión confirmada en SQLite, no
+    // el clic optimista. Esperar al resultado de la escritura asincrónica.
+    await expect(review).not.toBeChecked();
+    await review.click();
     await expect(review).toBeChecked();
     await expect(review).toBeEnabled();
+    await expect(reviewPanel).toContainText('Revisión completada.');
+    await page.getByRole('button', { name: 'Mes anterior', exact: true }).click();
+    await expect(expenseMonth).toHaveValue('12');
+    await expect(expenseYear).toHaveValue('2026');
 
     const sections = page.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' });
     const contributionMonth = page.getByRole('combobox', { name: 'Selector mes cálculo' });
@@ -229,9 +236,13 @@ test('Ticket Restaurante conserva periodos distintos para pedido, manutenciones 
     await expect(orderYear).toHaveValue('2027');
     await expect(orderMonth).toHaveValue('1');
 
-    await openExpenses.click();
+    // Una revisión confirmada ya no ofrece el aviso de pendiente.
+    await expect(openExpenses).not.toBeVisible();
+    await page.getByRole('button', { name: 'Ausencias pendientes de revisión', exact: true }).click();
+    await sections.getByRole('button', { name: 'Manutenciones', exact: true }).click();
     await expect(expenseMonth).toHaveValue('1');
     await expect(expenseYear).toHaveValue('2027');
+    await expect(review).toBeChecked();
     await sections.getByRole('button', { name: 'Consultas e histórico', exact: true }).click();
     await expect(contributionYear).toHaveValue('2025');
     await expect(contributionMonth).toHaveValue('8');
