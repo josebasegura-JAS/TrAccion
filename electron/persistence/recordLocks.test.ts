@@ -1,7 +1,4 @@
 import Database from 'better-sqlite3';
-import { mkdtempSync, rmSync } from 'node:fs';
-import { tmpdir } from 'node:os';
-import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import {
   acquireRecordLockInTransaction,
@@ -27,15 +24,15 @@ import {
  * condición de expiración, exclusión del propio owner).
  */
 describe('recordLocks — funciones SQL puras sobre editing_locks', () => {
-  let tempDir: string;
   let db: InstanceType<typeof Database>;
 
   const ownerA: OwnerContext = { ownerId: 'owner-a', ownerName: 'Ana', hostname: 'PC-ANA' };
   const ownerB: OwnerContext = { ownerId: 'owner-b', ownerName: 'Bea', hostname: 'PC-BEA' };
 
   beforeEach(() => {
-    tempDir = mkdtempSync(path.join(tmpdir(), 'traccion-locks-test-'));
-    db = new Database(path.join(tempDir, 'test.sqlite'));
+    // SQL nativo real, independiente por caso. La contención entre conexiones
+    // y la persistencia en disco se mantienen en multiuserTransactions y stress.
+    db = new Database(':memory:');
     db.exec(`
       CREATE TABLE editing_locks (
         module TEXT NOT NULL,
@@ -52,7 +49,6 @@ describe('recordLocks — funciones SQL puras sobre editing_locks', () => {
 
   afterEach(() => {
     db?.close();
-    rmSync(tempDir, { recursive: true, force: true });
   });
 
   describe('findForeignTaskEditingLock', () => {
