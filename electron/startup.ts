@@ -1,7 +1,6 @@
 import { app, screen } from 'electron';
 import { copyFileSync, existsSync, mkdirSync, readFileSync } from 'node:fs';
 import path from 'node:path';
-import { resolvePackagedEnvironment, isExperimentalPortable } from './packagedEnvironment.js';
 import { parseTraccionEnvironment } from './persistence/traccionEnvironment.js';
 
 const isMultiuserTestClientB = process.argv.includes('--traccion-test-user-b');
@@ -39,24 +38,12 @@ function prepareSecondClientProfile(): boolean {
 // producción al perfil de pruebas.
 let environmentProfileReady = true;
 try {
-  const experimental = app.isPackaged && isExperimentalPortable(app.getAppPath());
-  const environment = app.isPackaged
-    ? resolvePackagedEnvironment(process.argv, experimental)
-    : parseTraccionEnvironment(process.argv);
-  if (app.isPackaged && !process.argv.some(arg => arg.startsWith('--traccion-env'))) {
-    process.argv.push('--traccion-env=' + environment);
-  }
-  // Solo el binario oficial podrá activar producción; no hay fallback por fallo.
-  if (app.isPackaged) process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT = '1';
+  const environment = parseTraccionEnvironment(process.argv);
   if (environment === 'test') {
-    const smokeProfile = experimental ? process.env.TRACCION_PACKAGED_SMOKE_PROFILE : undefined;
-    if (smokeProfile && !path.isAbsolute(smokeProfile)) throw new Error('Perfil temporal de pruebas no absoluto.');
-    const current = smokeProfile ?? app.getPath('userData');
+    const current = app.getPath('userData');
     const testProfile = path.join(path.dirname(current), path.basename(current) + '-entorno-pruebas');
     mkdirSync(testProfile, { recursive: true });
     app.setPath('userData', testProfile);
-    // Este EXE experimental activa el propietario aislado solo en pruebas.
-    process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT = '1';
   }
 } catch (error) {
   environmentProfileReady = false;

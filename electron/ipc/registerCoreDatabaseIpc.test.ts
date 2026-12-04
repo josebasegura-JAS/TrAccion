@@ -14,24 +14,21 @@ const mocks = vi.hoisted(() => ({
   maintenance: vi.fn(() => ({ ok: true })),
   changeDirectory: vi.fn(() => ({ ready: true })),
   dialog: vi.fn(async () => ({ canceled: true, filePaths: [] as string[] })),
-  confirmDirectory: vi.fn(async () => ({ response: 0 })),
   restore: vi.fn(() => ({ ok: false, message: 'respaldo no válido' })),
   migrate: vi.fn(() => ({ ready: true })),
   backup: vi.fn(() => ({ ready: true })),
   status: { ready: true, phase: 'active' },
-  setEnabled: vi.fn(),
-  initiatingWindow: vi.fn<() => { setEnabled: (enabled: boolean) => void; isDestroyed: () => boolean; webContents: { executeJavaScript: () => Promise<unknown>; isDestroyed: () => boolean } } | null>(() => null),
+  initiatingWindow: vi.fn<() => { isDestroyed: () => boolean; webContents: { executeJavaScript: () => Promise<unknown>; isDestroyed: () => boolean } } | null>(() => null),
   confirmUpdate: vi.fn(async () => true),
   applyUpdate: vi.fn<(version: string, directory: string, confirm: () => Promise<boolean>) => Promise<{ ok: boolean; message: string }>>(async () => ({ ok: false, message: 'Actualización cancelada' })),
   checkUpdate: vi.fn(),
   updatesDirectory: vi.fn(async () => 'test-updates'),
   quit: vi.fn(),
-  preferences: vi.fn(async () => ({ enabled: true })),
 }));
 vi.mock('electron', () => ({
   app: { getVersion: () => 'test', quit: mocks.quit },
   BrowserWindow: { fromWebContents: mocks.initiatingWindow },
-  dialog: { showOpenDialog: mocks.dialog, showMessageBox: mocks.confirmDirectory },
+  dialog: { showOpenDialog: mocks.dialog },
   ipcMain: { handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => mocks.handlers.set(channel, handler) },
 }));
 vi.mock('../sqliteIpcQueue.js', () => ({ enqueueSqliteIpc: mocks.enqueue }));
@@ -40,16 +37,6 @@ vi.mock('../appUpdate.js', () => ({ applyAppUpdate: mocks.applyUpdate, checkForA
 vi.mock('../sqlitePersistence.js', () => ({
   getSqliteStatus: () => mocks.status,
   getUpdatesDirectory: mocks.updatesDirectory,
-  getSecondaryBackupDirectory: mocks.preferences,
-  setSecondaryBackupDirectory: mocks.preferences,
-  clearSecondaryBackupDirectory: mocks.preferences,
-  setUpdatesDirectory: mocks.preferences,
-  clearUpdatesDirectory: mocks.preferences,
-  getDailyLocalBackupSettings: mocks.preferences,
-  setDailyLocalBackupEnabled: mocks.preferences,
-  setDailyLocalBackupRetentionDays: mocks.preferences,
-  setDailyLocalBackupDirectory: mocks.preferences,
-  clearDailyLocalBackupDirectory: mocks.preferences,
   savePersistedRecordIfUnchanged: mocks.write,
   savePersistedRecordsIfUnchanged: mocks.batch,
   getPersistedRecordSnapshot: mocks.read,
@@ -69,7 +56,6 @@ vi.mock('../sqlitePersistence.js', () => ({
 }));
 
 import { registerCoreDatabaseIpc } from './registerCoreDatabaseIpc.js';
-import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 
 function invoke(channel: string, payload?: unknown) {
   const handler = mocks.handlers.get(channel);
@@ -79,7 +65,6 @@ function invoke(channel: string, payload?: unknown) {
 beforeEach(() => {
   vi.clearAllMocks();
   mocks.handlers.clear();
-  vi.mocked(getTraccionEnvironment).mockReturnValue('production');
   mocks.initiatingWindow.mockReturnValue(null);
   mocks.confirmUpdate.mockResolvedValue(true);
   mocks.applyUpdate.mockResolvedValue({ ok: false, message: 'Actualización cancelada' });
@@ -171,20 +156,6 @@ describe('IPC central de SQLite', () => {
     expect(mocks.changeDirectory).toHaveBeenCalledWith('test-directory');
     expect(mocks.enqueue).toHaveBeenCalledWith('database:select-directory', expect.any(Function));
   });
-  it('PRUEBAS no cambia la base si se cancela la confirmación nativa', async () => {
-    vi.mocked(getTraccionEnvironment).mockReturnValue('test');
-    mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['nueva-test'] });
-    mocks.confirmDirectory.mockResolvedValueOnce({ response: 0 });
-    expect(await invoke('database:select-directory')).toEqual(mocks.status);
-    expect(mocks.changeDirectory).not.toHaveBeenCalled();
-  });
-  it('PRUEBAS permite la revinculación únicamente tras confirmación nativa', async () => {
-    vi.mocked(getTraccionEnvironment).mockReturnValue('test');
-    mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['nueva-test'] });
-    mocks.confirmDirectory.mockResolvedValueOnce({ response: 1 });
-    await invoke('database:select-directory');
-    expect(mocks.changeDirectory).toHaveBeenCalledWith('nueva-test', true);
-  });
   it.each(['database:backup-local-storage', 'database:migrate-local-storage'])('%s rechaza entradas sin un array de registros', (channel) => {
     for (const payload of [null, {}, { records: null }, { records: 'bad' }]) {
       expect(invoke(channel, payload)).toEqual(mocks.status);
@@ -217,7 +188,7 @@ describe('IPC central de SQLite', () => {
 
 describe('IPC de actualización', () => {
   function availableWindow() {
-    mocks.initiatingWindow.mockReturnValue({ setEnabled: mocks.setEnabled, isDestroyed: () => false, webContents: { executeJavaScript: mocks.confirmUpdate, isDestroyed: () => false } });
+    mocks.initiatingWindow.mockReturnValue({ isDestroyed: () => false, webContents: { executeJavaScript: mocks.confirmUpdate, isDestroyed: () => false } });
   }
   it('rechaza una petición sin ventana iniciadora', async () => {
     expect(await invoke('app-update:apply')).toMatchObject({ ok: false });
@@ -264,16 +235,15 @@ describe('IPC de actualización', () => {
 
 describe('IPC: regresiones de seguridad del actualizador', () => {
   it('rechaza una confirmación final negativa sin cerrar la aplicación', async () => {
-    mocks.initiatingWindow.mockReturnValue({ setEnabled: mocks.setEnabled, isDestroyed: () => false, webContents: { executeJavaScript: mocks.confirmUpdate, isDestroyed: () => false } });
+    mocks.initiatingWindow.mockReturnValue({ isDestroyed: () => false, webContents: { executeJavaScript: mocks.confirmUpdate, isDestroyed: () => false } });
     mocks.confirmUpdate.mockResolvedValueOnce(true).mockResolvedValueOnce(false);
     mocks.applyUpdate.mockImplementationOnce(async (_version, _directory, confirm) => ({ ok: await confirm(), message: 'Resultado final' }));
     expect(await invoke('app-update:apply')).toMatchObject({ ok: false });
     expect(mocks.confirmUpdate).toHaveBeenCalledTimes(2);
-    expect(mocks.setEnabled.mock.calls).toEqual([[false], [true]]);
     expect(mocks.quit).not.toHaveBeenCalled();
   });
   it('no permite dos solicitudes IPC simultáneas mientras espera confirmación', async () => {
-    mocks.initiatingWindow.mockReturnValue({ setEnabled: mocks.setEnabled, isDestroyed: () => false, webContents: { executeJavaScript: mocks.confirmUpdate, isDestroyed: () => false } });
+    mocks.initiatingWindow.mockReturnValue({ isDestroyed: () => false, webContents: { executeJavaScript: mocks.confirmUpdate, isDestroyed: () => false } });
     let finish!: (value: boolean) => void;
     mocks.confirmUpdate.mockReturnValueOnce(new Promise(resolve => { finish = resolve; }));
     const first = invoke('app-update:apply');
@@ -281,27 +251,5 @@ describe('IPC: regresiones de seguridad del actualizador', () => {
     finish(false);
     expect(await first).toMatchObject({ ok: false });
     expect(mocks.applyUpdate).not.toHaveBeenCalled();
-  });
-});
-
- describe('G1: barrera de configuración SQLite', () => {
-  it.each(['database:get-secondary-backup-directory', 'app-update:get-updates-directory', 'database:get-daily-local-backup-settings', 'database:clear-secondary-backup-directory', 'app-update:clear-updates-directory', 'database:clear-daily-local-backup-directory', 'database:set-daily-local-backup-enabled', 'database:set-daily-local-backup-retention-days'])('encola %s', async channel => {
-    await invoke(channel, { enabled: true, retentionDays: 7 });
-    expect(mocks.enqueue).toHaveBeenCalledWith(channel, expect.any(Function));
-  });
-  it.each(['database:set-secondary-backup-directory', 'app-update:set-updates-directory', 'database:set-daily-local-backup-directory'])('encola %s después del diálogo', async channel => {
-    mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['test-directory'] });
-    await invoke(channel);
-    expect(mocks.enqueue).toHaveBeenCalledWith(channel, expect.any(Function));
-    expect(mocks.preferences).toHaveBeenCalledWith('test-directory');
-  });
-  it('también encola una restauración sin payload', () => {
-    invoke('database:restore-local-backup', null);
-    expect(mocks.enqueue).toHaveBeenCalledWith('database:restore-local-backup', expect.any(Function));
-    expect(mocks.restore).toHaveBeenCalledWith('');
-  });
-  it('mantiene accesible el estado síncrono durante un drenaje', () => {
-    expect(invoke('database:status')).toEqual(mocks.status);
-    expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 });

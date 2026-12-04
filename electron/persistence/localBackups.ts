@@ -1,9 +1,5 @@
-import { resolveTestOutputDirectory } from './testOutputPaths.js';
-import { getTraccionEnvironment } from './traccionEnvironment.js';
-import { getPersistenceUserDataPath } from './persistenceRuntime.js';
-import { copyFile, mkdir, readdir, rename, stat, unlink, writeFile } from 'node:fs/promises';
-import { randomUUID } from 'node:crypto';
-import { verifySqliteIntegrityReadOnly, type ExpectedSqliteIdentity } from './sqliteIntegrityVerification.js';
+import { app } from 'electron';
+import { copyFile, mkdir, readdir, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
   LOCAL_BACKUP_DATABASE_FILE_NAME,
@@ -22,46 +18,46 @@ export const SHARED_SQLITE_BACKUP_RETENTION_COUNT = 3;
 export const LOCAL_ROTATED_BACKUP_MIN_INTERVAL_MS = 15 * 60 * 1000;
 export const DAILY_LOCAL_BACKUP_DIRECTORY_NAME = 'sqlite-daily-backup';
 
-export function getLocalBackupDirectory(root = getPersistenceUserDataPath()): string {
-  return path.join(root, LOCAL_BACKUP_DIRECTORY_NAME);
+export function getLocalBackupDirectory(): string {
+  return path.join(app.getPath('userData'), LOCAL_BACKUP_DIRECTORY_NAME);
 }
 
-export function getLocalBackupDatabasePath(root?: string): string {
-  return path.join(getLocalBackupDirectory(root), LOCAL_BACKUP_DATABASE_FILE_NAME);
+export function getLocalBackupDatabasePath(): string {
+  return path.join(getLocalBackupDirectory(), LOCAL_BACKUP_DATABASE_FILE_NAME);
 }
 
-export function getLocalBackupJsonPath(root?: string): string {
-  return path.join(getLocalBackupDirectory(root), LOCAL_BACKUP_JSON_FILE_NAME);
+export function getLocalBackupJsonPath(): string {
+  return path.join(getLocalBackupDirectory(), LOCAL_BACKUP_JSON_FILE_NAME);
 }
 
-export function getLocalShutdownBackupDirectory(root?: string): string {
-  return path.join(getLocalBackupDirectory(root), LOCAL_SHUTDOWN_BACKUP_DIRECTORY_NAME);
+export function getLocalShutdownBackupDirectory(): string {
+  return path.join(getLocalBackupDirectory(), LOCAL_SHUTDOWN_BACKUP_DIRECTORY_NAME);
 }
 
 export function backupTimestampForFileName(): string {
   return new Date().toISOString().replace(/[:.]/g, '-');
 }
 
-export function getRotatedLocalBackupDatabasePath(timestamp: string, root?: string): string {
-  return path.join(getLocalBackupDirectory(root), `traccion-local-backup-${timestamp}.sqlite`);
+export function getRotatedLocalBackupDatabasePath(timestamp: string): string {
+  return path.join(getLocalBackupDirectory(), `traccion-local-backup-${timestamp}.sqlite`);
 }
 
-export function getRotatedLocalBackupJsonPath(timestamp: string, root?: string): string {
-  return path.join(getLocalBackupDirectory(root), `traccion-local-backup-${timestamp}.json`);
+export function getRotatedLocalBackupJsonPath(timestamp: string): string {
+  return path.join(getLocalBackupDirectory(), `traccion-local-backup-${timestamp}.json`);
 }
 
-export function getShutdownLocalBackupDatabasePath(timestamp: string, root?: string): string {
-  return path.join(getLocalShutdownBackupDirectory(root), `traccion-shutdown-backup-${timestamp}.sqlite`);
+export function getShutdownLocalBackupDatabasePath(timestamp: string): string {
+  return path.join(getLocalShutdownBackupDirectory(), `traccion-shutdown-backup-${timestamp}.sqlite`);
 }
 
-export function getShutdownLocalBackupJsonPath(timestamp: string, root?: string): string {
-  return path.join(getLocalShutdownBackupDirectory(root), `traccion-shutdown-backup-${timestamp}.json`);
+export function getShutdownLocalBackupJsonPath(timestamp: string): string {
+  return path.join(getLocalShutdownBackupDirectory(), `traccion-shutdown-backup-${timestamp}.json`);
 }
 
 export async function getDailyLocalBackupDirectory(preferences: DatabasePreferences): Promise<string> {
   return preferences.dailyLocalBackupDirectoryPath
     ? preferences.dailyLocalBackupDirectoryPath
-    : path.join(getPersistenceUserDataPath(), DAILY_LOCAL_BACKUP_DIRECTORY_NAME);
+    : path.join(app.getPath('userData'), DAILY_LOCAL_BACKUP_DIRECTORY_NAME);
 }
 
 export function getDailyLocalBackupDatabasePath(directory: string, weekdayName: string): string {
@@ -72,20 +68,8 @@ export function getSharedSqliteBackupPath(databasePath: string, timestamp: strin
   return path.join(path.dirname(databasePath), `traccion-backup-${timestamp}.sqlite`);
 }
 
-/** Only the timestamp emitted by backupTimestampForFileName is eligible for automatic pruning. */
-function isGeneratedBackupName(name: string, prefix: string, extension: 'sqlite' | 'json'): boolean {
-  const suffix = '.' + extension;
-  if (!name.startsWith(prefix) || !name.endsWith(suffix)) return false;
-  const stamp = name.slice(prefix.length, -suffix.length);
-  const match = /^(\d{4}-\d{2}-\d{2})T(\d{2})-(\d{2})-(\d{2})-(\d{3})Z$/.exec(stamp);
-  if (!match) return false;
-  const [, day, hour, minute, second, millis] = match;
-  const date = new Date(day + 'T' + hour + ':' + minute + ':' + second + '.' + millis + 'Z');
-  return !Number.isNaN(date.getTime()) && date.toISOString().replace(/[:.]/g, '-') === stamp;
-}
-
 export function isSharedSqliteBackupFileName(fileName: string): boolean {
-  return isGeneratedBackupName(fileName, 'traccion-backup-', 'sqlite');
+  return /^traccion-backup-.*\.sqlite$/.test(fileName);
 }
 
 async function pruneBackupsInDirectory(
@@ -94,9 +78,10 @@ async function pruneBackupsInDirectory(
   extension: 'sqlite' | 'json',
   retentionCount: number,
 ): Promise<void> {
+  const suffix = `.${extension}`;
   const entries = await readdir(backupDirectory).catch(() => []);
   const backups = entries
-    .filter((entry) => isGeneratedBackupName(entry, prefix, extension))
+    .filter((entry) => entry.startsWith(prefix) && entry.endsWith(suffix))
     .sort()
     .reverse();
 
@@ -107,18 +92,18 @@ async function pruneBackupsInDirectory(
   );
 }
 
-export async function pruneRotatedLocalBackups(extension: 'sqlite' | 'json', root?: string): Promise<void> {
+export async function pruneRotatedLocalBackups(extension: 'sqlite' | 'json'): Promise<void> {
   await pruneBackupsInDirectory(
-    getLocalBackupDirectory(root),
+    getLocalBackupDirectory(),
     'traccion-local-backup-',
     extension,
     LOCAL_ROTATED_BACKUP_RETENTION_COUNT,
   );
 }
 
-export async function pruneShutdownLocalBackups(extension: 'sqlite' | 'json', root?: string): Promise<void> {
+export async function pruneShutdownLocalBackups(extension: 'sqlite' | 'json'): Promise<void> {
   await pruneBackupsInDirectory(
-    getLocalShutdownBackupDirectory(root),
+    getLocalShutdownBackupDirectory(),
     'traccion-shutdown-backup-',
     extension,
     LOCAL_SHUTDOWN_BACKUP_RETENTION_COUNT,
@@ -153,44 +138,6 @@ export async function backupSqliteDatabase(
   return 'copy';
 }
 
-/** La publicación conserva el archivo anterior si falla la escritura o rename.
- * El temporal es hermano del destino: no hay copyFile sobre la copia vigente.
- */
-async function publishBackupFile(destination: string, produce: (temporary: string) => Promise<unknown>): Promise<void> {
-  const temporary = destination + '.' + randomUUID() + '.pending';
-  try {
-    await produce(temporary);
-    await rename(temporary, destination);
-  } finally {
-    await unlink(temporary).catch(() => undefined);
-  }
-}
-
-export async function copyBackupAtomically(source: string, destination: string): Promise<void> {
-  await publishBackupFile(destination, temporary => copyFile(source, temporary));
-}
-
-export async function writeBackupJsonAtomically(destination: string, content: string): Promise<void> {
-  await publishBackupFile(destination, temporary => writeFile(temporary, content, { encoding: 'utf8', flag: 'wx' }));
-}
-
-/** Para una base viva no hay fallback a copiar el fichero físico. La única
- * fuente admitida es una instantánea nativa nueva e íntegra con su identidad.
- */
-export async function publishVerifiedSqliteSnapshot(
-  database: Database, destination: string, identity: ExpectedSqliteIdentity,
-): Promise<void> {
-  if (!identity.databaseUuid || !identity.applicationId || !identity.environment || !identity.schemaVersion) {
-    throw new Error('No se ha confirmado la identidad SQLite para el respaldo.');
-  }
-  const backup = (database as DatabaseWithBackup).backup;
-  if (typeof backup !== 'function') throw new Error('Backup nativo SQLite no disponible.');
-  await publishBackupFile(destination, async temporary => {
-    await backup.call(database, temporary);
-    verifySqliteIntegrityReadOnly(temporary, identity);
-  });
-}
-
 export async function pruneSharedSqliteBackups(databasePath: string): Promise<void> {
   const backupDirectory = path.dirname(databasePath);
   const entries = await readdir(backupDirectory).catch(() => []);
@@ -208,7 +155,7 @@ export async function writeSharedSqliteBackup(
   timestamp: string,
   sourceSnapshotPath: string = databasePath,
 ): Promise<void> {
-  await copyBackupAtomically(sourceSnapshotPath, getSharedSqliteBackupPath(databasePath, timestamp));
+  await copyFile(sourceSnapshotPath, getSharedSqliteBackupPath(databasePath, timestamp));
   await pruneSharedSqliteBackups(databasePath);
 }
 
@@ -232,7 +179,7 @@ export async function pruneDailyLocalBackups(
   }
 
   const entries = await readdir(directory).catch(() => []);
-  const dailyBackupFiles = entries.filter((entry) => /^traccion-daily-(lunes|martes|miercoles|jueves|viernes|sabado|domingo)\.sqlite$/.test(entry));
+  const dailyBackupFiles = entries.filter((entry) => /^traccion-daily-[a-z]+\.sqlite$/.test(entry));
 
   await Promise.all(
     dailyBackupFiles
@@ -256,34 +203,31 @@ export async function writeDailyLocalBackup(
   preferences: DatabasePreferences,
   getDailyLocalBackupWeekdayName: (date: Date) => string,
   sourceSnapshotPath: string = databasePath,
-  strict = false,
 ): Promise<void> {
   if (!preferences.dailyLocalBackupEnabled) {
     return;
   }
 
+  const directory = await getDailyLocalBackupDirectory(preferences);
+
   try {
-    const directory = getTraccionEnvironment() === 'test'
-      ? await resolveTestOutputDirectory({ ready: true, phase: 'active', isDefaultPath: false, environment: 'test', path: databasePath }, 'backups-pruebas', DAILY_LOCAL_BACKUP_DIRECTORY_NAME)
-      : await getDailyLocalBackupDirectory(preferences);
     await mkdir(directory, { recursive: true });
 
     const today = new Date();
     const todayWeekdayName = getDailyLocalBackupWeekdayName(today);
-    await copyBackupAtomically(sourceSnapshotPath, getDailyLocalBackupDatabasePath(directory, todayWeekdayName));
+    await copyFile(sourceSnapshotPath, getDailyLocalBackupDatabasePath(directory, todayWeekdayName));
 
     await pruneDailyLocalBackups(directory, preferences.dailyLocalBackupRetentionDays, today, getDailyLocalBackupWeekdayName);
   } catch (error) {
     console.warn('No se ha podido crear la copia diaria local SQLite.', error);
-    if (strict) throw error;
   }
 }
 
-export async function getLatestRotatedLocalBackupTime(root?: string): Promise<number | null> {
-  const backupDirectory = getLocalBackupDirectory(root);
+export async function getLatestRotatedLocalBackupTime(): Promise<number | null> {
+  const backupDirectory = getLocalBackupDirectory();
   const entries = await readdir(backupDirectory).catch(() => []);
   const rotatedSqliteBackups = entries.filter(
-    (entry) => isGeneratedBackupName(entry, 'traccion-local-backup-', 'sqlite'),
+    (entry) => entry.startsWith('traccion-local-backup-') && entry.endsWith('.sqlite'),
   );
 
   const backupStats = await Promise.all(
@@ -301,7 +245,7 @@ export async function getLatestRotatedLocalBackupTime(root?: string): Promise<nu
   return Math.max(...timestamps);
 }
 
-export async function shouldCreateRotatedLocalBackup(reason: string, root?: string): Promise<boolean> {
+export async function shouldCreateRotatedLocalBackup(reason: string): Promise<boolean> {
   const reasons = reason
     .split(',')
     .map((item) => item.trim())
@@ -311,6 +255,6 @@ export async function shouldCreateRotatedLocalBackup(reason: string, root?: stri
     return true;
   }
 
-  const latestBackupTime = await getLatestRotatedLocalBackupTime(root);
+  const latestBackupTime = await getLatestRotatedLocalBackupTime();
   return latestBackupTime === null || Date.now() - latestBackupTime >= LOCAL_ROTATED_BACKUP_MIN_INTERVAL_MS;
 }

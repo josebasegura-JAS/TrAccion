@@ -376,7 +376,6 @@ async function prepareAppUpdate(
   // No lanzar el sustituidor mientras otro proceso local mantenga abierto
   // el mismo EXE. Todos deben confirmar un cierre seguro y terminar su
   // rutina habitual de liberación de SQLite antes de continuar.
-  if (!(await confirmBeforeLaunch())) return { ok: false, message: 'Actualización cancelada: hay cambios sin guardar.' };
   let peersClosed: { ok: boolean; message: string };
   try {
     peersClosed = await closeOtherLocalInstancesForUpdate();

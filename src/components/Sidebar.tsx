@@ -84,9 +84,11 @@ const readStoredActiveGroup = (activeView: AppView) => {
 
 export function Sidebar({
   activeView,
+  onDashboardReset,
   onViewChange,
 }: {
   activeView: AppView;
+  onDashboardReset?: () => void;
   onViewChange: (view: AppView) => void;
 }) {
   const [isPinned, setIsPinned] = useState(readStoredPinnedPreference);
@@ -140,6 +142,7 @@ export function Sidebar({
 
   const handleLogoSelect = () => {
     if (!isPinned) setIsPanelOpen(false);
+    if (onDashboardReset) { onDashboardReset(); return; }
     onViewChange('dashboard');
   };
   const handleHomeSelect = () => { onViewChange('dashboard'); if (!isPinned) setIsPanelOpen(false); };
@@ -163,7 +166,7 @@ export function Sidebar({
     <aside className={`relative z-30 h-screen shrink-0 transition-[width] duration-300 ease-out ${shouldShowPanel && isPinned ? 'w-[22rem]' : 'w-[4.5rem]'}`}>
       <div className="fixed inset-y-0 left-0 z-40 flex w-[4.5rem] flex-col border-r border-white/10 bg-gradient-to-b from-metro-navy via-metro-topbar to-[#08111F] text-white shadow-2xl shadow-slate-950/40">
         <div className="flex h-16 items-center justify-center border-b border-white/10 px-2">
-          <button aria-label="TrAcción — volver al panel principal" className="rounded-xl p-1 transition hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-metro-red/60" data-tip="Ir a Inicio" onClick={handleLogoSelect} type="button">
+          <button aria-label="Reiniciar TrAcción" className="rounded-xl p-1 transition hover:bg-white/[0.06] focus:outline-none focus:ring-2 focus:ring-metro-red/60" data-tip="Reiniciar TrAcción" onClick={handleLogoSelect} type="button">
             <img alt="TrAcción" className="h-11 w-11 object-contain" src={traccionLogoSrc} />
           </button>
         </div>
@@ -178,10 +181,9 @@ export function Sidebar({
               const isActiveGroup = group.id === activeGroupId;
               const containsActiveView = group.id === activeViewGroupId;
               return (
-                <button aria-label={group.label} className={`relative flex h-14 w-14 flex-col items-center justify-center gap-0.5 rounded-xl border border-transparent transition ${isActiveGroup || containsActiveView ? 'border-white/10 bg-white/10 text-white shadow-lg shadow-slate-950/25' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'}`} key={group.id} data-tip={!shouldShowPanel ? group.label : undefined} onClick={() => handleGroupSelect(group.id)} type="button">
+                <button aria-label={group.label} className={`relative flex h-12 w-12 items-center justify-center rounded-xl border border-transparent transition ${isActiveGroup || containsActiveView ? 'border-white/10 bg-white/10 text-white shadow-lg shadow-slate-950/25' : 'text-slate-400 hover:bg-white/[0.06] hover:text-slate-100'}`} key={group.id} data-tip={!shouldShowPanel ? group.label : undefined} onClick={() => handleGroupSelect(group.id)} type="button">
                   {(isActiveGroup || containsActiveView) && <span className="absolute left-[-0.5rem] h-7 w-1 rounded-r-full bg-metro-red" />}
                   <Icon className={containsActiveView ? 'text-red-200' : undefined} size={21} strokeWidth={2.1} />
-                  <span aria-hidden="true" className="text-[9px] leading-tight">{group.id === 'operativa' ? 'Operativa' : group.id === 'personas' ? 'Personas' : 'Utilidades'}</span>
                 </button>
               );
             })}
@@ -189,6 +191,7 @@ export function Sidebar({
           <div className="mt-auto flex flex-col items-center gap-2 border-t border-white/10 pt-3">
             <button
               aria-label={`Estado de base de datos: ${databaseIndicator.label}. ${databaseIndicator.statusText}`}
+              title={databaseIndicatorTooltip}
               className="flex h-12 w-12 items-center justify-center rounded-xl border border-white/10 bg-white/[0.035] transition hover:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-sky-400/50"
               data-tip={databaseIndicatorTooltip}
               onClick={handleDatabaseIndicatorSelect}
@@ -209,7 +212,7 @@ export function Sidebar({
       {shouldShowPanel && (
         <div className="fixed inset-y-0 left-[4.5rem] z-30 flex w-[17.5rem] flex-col border-r border-slate-700/80 bg-gradient-to-b from-[#0f172a] via-[#101b30] to-[#0b1425] text-white shadow-2xl shadow-slate-950/45 backdrop-blur-xl transition-transform duration-300 ease-out">
           <div className="flex h-16 items-center justify-between border-b border-white/10 px-4">
-            <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-metro-red">TrAcción</p><h2 className="truncate text-base font-semibold text-metro-text">{activeGroup.label}</h2></div>
+            <div className="min-w-0"><p className="text-xs font-semibold uppercase tracking-[0.16em] text-metro-red">TrAcción 1.2</p><h2 className="truncate text-base font-semibold text-metro-text">{activeGroup.label}</h2></div>
             <div className="flex items-center gap-1">
               <button aria-label={isPinAllowed ? (isPinned ? 'Desfijar panel' : 'Fijar panel') : 'Fijar panel no disponible en este ancho'} className={`rounded-full border p-2 transition ${!isPinAllowed ? 'cursor-not-allowed border-white/5 bg-white/[0.02] text-slate-600' : isPinned ? 'border-red-400/30 bg-red-500/10 text-red-100 hover:bg-red-500/15' : 'border-white/10 bg-white/[0.04] text-slate-300 hover:bg-white/[0.08] hover:text-white'}`} data-tip={isPinAllowed ? (isPinned ? 'Desfijar panel' : 'Fijar panel') : 'Disponible desde 1500 px de ancho'} disabled={!isPinAllowed} onClick={handlePinToggle} type="button">{isPinned ? <Pin size={15} /> : <PinOff size={15} />}</button>
               <button aria-label="Cerrar panel" className="rounded-full border border-white/10 bg-white/[0.04] p-2 text-slate-300 transition hover:bg-white/[0.08] hover:text-white" data-tip="Cerrar panel" onClick={() => setIsPanelOpen(false)} type="button"><X size={15} /></button>
@@ -231,6 +234,7 @@ export function Sidebar({
           <div className="border-t border-white/10 px-4 py-3 text-xs leading-5 text-slate-500">
             <button
               aria-label={`Estado de base de datos: ${databaseIndicator.label}. ${databaseIndicator.statusText}`}
+              title={databaseIndicatorTooltip}
               className="mb-3 flex w-full items-center justify-center rounded-xl border border-white/10 bg-white/[0.035] px-3 py-2 transition hover:bg-white/[0.07] focus:outline-none focus:ring-2 focus:ring-sky-400/50"
               data-tip={databaseIndicatorTooltip}
               onClick={handleDatabaseIndicatorSelect}

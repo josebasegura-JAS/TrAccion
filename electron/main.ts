@@ -5,11 +5,12 @@ import { startLocalInstanceUpdateListener } from './localUpdateInstances.js';
 import { beginSqliteRestartDrain, cancelSqliteRestartDrain, getSqliteIpcQueueDiagnostics } from './sqliteIpcQueue.js';
 import { assessSafeRestart, isAutomaticRestartCooldownOver } from './safeRestartPolicy.js';
 import { getMultiuserPerformanceReport } from './multiuserPerformanceDiagnostics.js';
-import { app, BrowserWindow, dialog, ipcMain, Menu, utilityProcess } from 'electron';
+import { app, BrowserWindow, ipcMain, Menu, utilityProcess } from 'electron';
 import type { IpcMainEvent, MenuItemConstructorOptions } from 'electron';
 import path from 'node:path';
 import { pathToFileURL } from 'node:url';
 import { isAllowedAppNavigation } from './navigationPolicy.js';
+import { tmpdir } from 'node:os';
 import { readFile, writeFile } from 'node:fs/promises';
 import { existsSync, readFileSync } from 'node:fs';
 import { fileURLToPath } from 'node:url';
@@ -20,7 +21,6 @@ const isDev = !app.isPackaged;
 
 const isIsolatedTestEnvironment = process.argv.includes('--traccion-env=test');
 const isMultiuserTestClientB = process.argv.includes('--traccion-test-user-b');
-const showInterfaceDuringSqliteStartup = isIsolatedTestEnvironment || process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT === '1';
 
 
 const devServerUrl = process.env.VITE_DEV_SERVER_URL ?? 'http://localhost:5173';
@@ -32,16 +32,25 @@ const splashMaximumVisibleMs = 60_000;
 const shutdownPerformanceFileName = 'last-shutdown-performance.json';
 const startupBeganAt = Date.now();
 const startupTimeline: Array<{ label: string; elapsedMs: number }> = [];
-const startupKind = 'normal';
+const startupKind = process.argv.includes('--traccion-update-relaunch') ? 'actualización' : 'normal';
 function startupMark(label: string): void {
   startupTimeline.push({ label, elapsedMs: Date.now() - startupBeganAt });
 }
 function startupReport() {
-  return { kind: startupKind, ...(showInterfaceDuringSqliteStartup ? { environment: isIsolatedTestEnvironment ? 'test' : 'production', engine: 'isolated', pid: process.pid } : {}), measuredFrom: 'inicio del proceso principal Electron', recordedAt: new Date(startupBeganAt).toISOString(), steps: [...startupTimeline] };
+  return { kind: startupKind, measuredFrom: 'inicio del proceso principal Electron', recordedAt: new Date(startupBeganAt).toISOString(), steps: [...startupTimeline] };
 }
 function saveStartupReport(): void {
   void writeFile(path.join(app.getPath('userData'), 'last-startup-performance.json'), JSON.stringify(startupReport()), 'utf8')
     .catch((error: unknown) => console.warn('[startup] No se pudo guardar diagnóstico.', error));
+}
+
+const isUpdateRelaunch = process.argv.includes('--traccion-update-relaunch');
+const updateProgressPath = path.join(tmpdir(), 'traccion-update-staging', 'progress.txt');
+
+function markUpdatedAppReady(): void {
+  if (!isUpdateRelaunch) return;
+  void writeFile(updateProgressPath, 'ready', 'utf8')
+    .catch((error: unknown) => console.warn('No se pudo confirmar el arranque al indicador de actualizacion.', error));
 }
 
 interface PersistedShutdownPerformance {
@@ -55,7 +64,6 @@ interface PersistedShutdownPerformance {
   shutdownBackupLocalSqliteMs?: number;
   shutdownBackupSharedSqliteMs?: number;
   shutdownBackupDailySqliteMs?: number;
-  shutdownBackupWarnings?: ('daily' | 'secondary')[];
 }
 
 function shutdownPerformancePath(): string {
@@ -76,7 +84,7 @@ async function readShutdownPerformance(): Promise<PersistedShutdownPerformance |
   }
 }
 
-type SqlitePersistenceModule = typeof import('./sqlitePersistenceFacade.js');
+type SqlitePersistenceModule = typeof import('./sqlitePersistence.js');
 type ConnectivityIssueNotifier = Parameters<SqlitePersistenceModule['setDatabaseConnectivityIssueNotifier']>[0];
 let sqlitePersistenceModulePromise: Promise<SqlitePersistenceModule> | null = null;
 let isQuitAfterSqlitePersistenceClosed = false;
@@ -90,21 +98,17 @@ let startupCloseRequested = false;
 const startupWarningMs = 30_000;
 
 function loadSqlitePersistenceModule(): Promise<SqlitePersistenceModule> {
-  sqlitePersistenceModulePromise ??= import('./sqlitePersistenceFacade.js');
+  sqlitePersistenceModulePromise ??= import('./sqlitePersistence.js');
   return sqlitePersistenceModulePromise;
 }
 
 async function rendererAllowsAppClose(mainWindow: BrowserWindow): Promise<boolean> {
-  if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed() || mainWindow.webContents.isCrashed()) return true;
+  if (mainWindow.isDestroyed() || mainWindow.webContents.isDestroyed()) return false;
   try {
     const approved: unknown = await mainWindow.webContents.executeJavaScript(
-      'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : null',
+      'window.__traccionConfirmAppClose ? window.__traccionConfirmAppClose() : false',
       true,
     );
-    if (approved === null) {
-      const answer = await dialog.showMessageBox(mainWindow, { type: 'warning', title: 'Cerrar TrAcción', message: 'No se puede comprobar si hay cambios sin guardar. ¿Desea cerrar de todos modos?', buttons: ['Cancelar', 'Cerrar'], defaultId: 0, cancelId: 0 });
-      return answer.response === 1;
-    }
     return approved === true;
   } catch (error) {
     console.warn('No se ha podido consultar el estado de cambios sin guardar antes del cierre.', error);
@@ -128,7 +132,6 @@ async function requestRendererAppClose(mainWindow: BrowserWindow): Promise<void>
 // Los reinicios manuales y automáticos comparten exactamente las mismas
 // comprobaciones de seguridad y el procedimiento normal de cierre.
 let restartRequestInProgress = false;
-let restartAfterConfirmedClose = false;
 const autoRestartGuardPath = () => path.join(app.getPath('userData'), 'sqlite-auto-restart-guard.json');
 
 async function getLastAutomaticRestartAt(): Promise<number | null> {
@@ -180,7 +183,7 @@ ipcMain.handle('app:main-watchdog-report', () => {
 });
 
 ipcMain.handle('app:request-safe-restart', async (event, payload?: { automatic?: unknown }) => {
-  if (restartRequestInProgress || restartAfterConfirmedClose || isShutdownInProgress) {
+  if (restartRequestInProgress || isShutdownInProgress) {
     return { ok: false, message: 'Ya se está preparando el cierre de TrAcción.' };
   }
   const window = BrowserWindow.fromWebContents(event.sender);
@@ -251,7 +254,7 @@ ipcMain.handle('app:request-safe-restart', async (event, payload?: { automatic?:
 
     // Conservar explícitamente --traccion-env=test tras un reinicio supervisado.
     // Perderlo arrancaría el ejecutable como producción por defecto.
-    restartAfterConfirmedClose = true;
+    app.relaunch({ args: process.argv.slice(1) });
     restarting = true;
     isRendererCloseApproved = true;
     setImmediate(() => app.quit()); // ejecutar cierre ordenado y backup existente
@@ -317,7 +320,7 @@ function createSplashWindow(): BrowserWindow {
   startupSplashWindow = splashWindow;
   splashWindow.once('closed', () => { if (startupSplashWindow === splashWindow) startupSplashWindow = null; });
   splashWindow.on('close', (event) => {
-    if (!startupInProgress || startupSplashWindow !== splashWindow) return;
+    if (!startupInProgress) return;
     event.preventDefault();
     requestStartupClose();
   });
@@ -372,26 +375,22 @@ function waitForSplashPaint(splashWindow: BrowserWindow, timeoutMs = 700): Promi
   });
 }
 function closeSplashAndShowMain(splashWindow: BrowserWindow | null, mainWindow: BrowserWindow, rendererReady: boolean): void {
-  if (mainWindow.isDestroyed() || startupCloseRequested) return;
+  if (mainWindow.isDestroyed()) return;
   // La ventana principal sigue oculta mientras Chromium y React construyen su primera imagen.
   mainWindow.show();
   mainWindow.focus();
   startupMark(rendererReady ? 'Dashboard visible' : 'Dashboard visible en modo diagnóstico');
   saveStartupReport();
-  if (splashWindow && !splashWindow.isDestroyed()) {
-    // La transición interna no es una solicitud de cierre del usuario.
-    // SQLite puede seguir inicializándose en paralelo en el entorno test.
-    if (startupSplashWindow === splashWindow) startupSplashWindow = null;
-    splashWindow.close();
-  }
+  if (rendererReady) markUpdatedAppReady();
+  if (splashWindow && !splashWindow.isDestroyed()) splashWindow.close();
 }
 function showMainAfterSplash(splashWindow: BrowserWindow | null, mainWindow: BrowserWindow, splashStartedAt: number, rendererReady = false): void {
   const remainingMs = Math.max(0, splashMinimumVisibleMs - (Date.now() - splashStartedAt));
   setTimeout(() => closeSplashAndShowMain(splashWindow, mainWindow, rendererReady), remainingMs);
 }
 function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt = Date.now(), setConnectivityIssueNotifier?: (notifier: ConnectivityIssueNotifier) => void): BrowserWindow {
-  const mainWindowTitle = `Cuadro de Mando RRLL - TrAcción V.${app.getVersion()}${isIsolatedTestEnvironment ? ' · PRUEBAS · BASE AISLADA' : ''}${isMultiuserTestClientB ? ' · CLIENTE B' : ''}${process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT === '1' ? ' · SQLite: MOTOR AISLADO' : ''}`;
-  const mainWindow = new BrowserWindow({ width: 1360, height: 860, minWidth: 1180, minHeight: 720, title: mainWindowTitle, backgroundColor: '#0F1F2A', icon: appIconPath, show: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
+  const mainWindowTitle = `Cuadro de Mando RRLL - TrAcción V.${app.getVersion()}${isIsolatedTestEnvironment ? ' · PRUEBAS · BASE AISLADA' : ''}${isMultiuserTestClientB ? ' · CLIENTE B' : ''}`;
+  const mainWindow = new BrowserWindow({ width: 1360, height: 860, minWidth: 1180, minHeight: 720, title: mainWindowTitle, backgroundColor: '#D9EDF2', icon: appIconPath, show: false, webPreferences: { preload: path.join(__dirname, 'preload.cjs'), contextIsolation: true, nodeIntegration: false, sandbox: true } });
   // El <title> del renderer no debe sustituir el título corporativo/versionado de la ventana.
   mainWindow.webContents.on('page-title-updated', (event) => {
     event.preventDefault();
@@ -399,15 +398,6 @@ function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt
   });
   // Mantener cerradas las ventanas emergentes y la navegación a otros documentos.
   mainWindow.webContents.setWindowOpenHandler(() => ({ action: 'deny' }));
-  // Las descargas de Chromium no pueden elegir una ruta de producción en PRUEBAS.
-  // Los exportadores compatibles usan el IPC asíncrono de archivos de pruebas.
-  const blockTestDownload = (event: Electron.Event, _item: Electron.DownloadItem, contents: Electron.WebContents) => {
-    if (contents !== mainWindow.webContents) return;
-    event.preventDefault();
-    dialog.showErrorBox('TrAcción · PRUEBAS', 'Esta descarga directa no está habilitada en PRUEBAS. Usa una exportación gestionada por TrAcción. No se ha guardado ningún archivo.');
-  };
-  const downloadSession = isIsolatedTestEnvironment ? mainWindow.webContents.session : undefined;
-  downloadSession?.on('will-download', blockTestDownload);
   const trustedMainDocument = isDev
     ? devServerUrl
     : pathToFileURL(path.join(__dirname, '../dist/index.html')).href;
@@ -415,9 +405,6 @@ function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt
     if (!isAllowedAppNavigation(navigationUrl, trustedMainDocument)) {
       event.preventDefault();
     }
-  });
-  mainWindow.webContents.on('will-prevent-unload', (event) => {
-    if (isRendererCloseApproved && isQuitAfterSqlitePersistenceClosed) event.preventDefault();
   });
   mainWindow.on('close', (event) => {
     if (isRendererCloseApproved || isShutdownInProgress || isQuitAfterSqlitePersistenceClosed) return;
@@ -439,7 +426,7 @@ function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt
     updateSplashStep(splashWindow, 'interface', 'error', 'La interfaz no confirmó el arranque en 60 segundos. Se abrirá para permitir el diagnóstico.');
     requestMainWindowShow(false);
   }, splashMaximumVisibleMs);
-  const onBootVisible = (event: IpcMainEvent): void => { if (event.sender === mainWindow.webContents) requestMainWindowShow(!showInterfaceDuringSqliteStartup); };
+  const onBootVisible = (event: IpcMainEvent): void => { if (event.sender === mainWindow.webContents) requestMainWindowShow(); };
   // Solo la primera señal pertenece al arranque. Una recarga tardía del
   // renderer no debe añadir un segundo «React preparado» con minutos u horas.
   let hasRecordedRendererReady = false;
@@ -447,41 +434,18 @@ function createWindow(splashWindow: BrowserWindow | null = null, splashStartedAt
     if (event.sender !== mainWindow.webContents || hasRecordedRendererReady) return;
     hasRecordedRendererReady = true;
     startupMark('React preparado');
-    saveStartupReport();
     requestMainWindowShow();
-  };
-  const reportRendererFailure = (detail: string): void => {
-    startupMark('Fallo renderer: ' + detail.slice(0, 600));
-    saveStartupReport();
-  };
-  if (isIsolatedTestEnvironment) {
-    mainWindow.webContents.on('console-message', (_event, level, message) => {
-      if (level === 3) reportRendererFailure(message);
-    });
-  }
-  mainWindow.webContents.on('render-process-gone', (_event, details) => {
-      requestMainWindowShow(false);
-      reportRendererFailure('Proceso renderer finalizado: ' + details.reason);
-      dialog.showErrorBox('TrAcción · Error de interfaz', 'El proceso de interfaz ha terminado: ' + details.reason + '. Consulta last-startup-performance.json.');
-    });
-  const handleMainLoadFailure = (error: unknown): void => {
-    reportRendererFailure(error instanceof Error ? error.message : String(error));
-    clearTimeout(forceShowTimer);
-    dialog.showErrorBox('TrAcción · Error de carga', 'No se pudo cargar la interfaz. Consulta last-startup-performance.json.');
-    showMainAfterSplash(splashWindow, mainWindow, splashStartedAt);
   };
   const rendererLoadStartedAt = Date.now();
   mainWindow.webContents.once('did-finish-load', () => {
     startupMark(`HTML del renderer cargado (${Date.now() - rendererLoadStartedAt} ms)`);
     updateSplashStep(splashWindow, 'interface', 'active', 'Interfaz cargada. Esperando a que termine su inicialización…');
-    // El HTML estático se puede mostrar aunque el bundle JS no llegue a ejecutarse.
-    if (showInterfaceDuringSqliteStartup) requestMainWindowShow(false);
   });
   ipcMain.on('app:boot-visible', onBootVisible);
   ipcMain.on('app:renderer-ready', onRendererReady);
-  mainWindow.once('closed', () => { downloadSession?.removeListener('will-download', blockTestDownload); clearTimeout(forceShowTimer); ipcMain.removeListener('app:boot-visible', onBootVisible); ipcMain.removeListener('app:renderer-ready', onRendererReady); setConnectivityIssueNotifier?.(null); });
-  if (isDev) mainWindow.loadURL(devServerUrl).catch(handleMainLoadFailure);
-  else mainWindow.loadFile(path.join(__dirname, '../dist/index.html')).catch(handleMainLoadFailure);
+  mainWindow.once('closed', () => { clearTimeout(forceShowTimer); ipcMain.removeListener('app:boot-visible', onBootVisible); ipcMain.removeListener('app:renderer-ready', onRendererReady); setConnectivityIssueNotifier?.(null); });
+  if (isDev) mainWindow.loadURL(devServerUrl).catch(() => { clearTimeout(forceShowTimer); showMainAfterSplash(splashWindow, mainWindow, splashStartedAt); });
+  else mainWindow.loadFile(path.join(__dirname, '../dist/index.html')).catch(() => { clearTimeout(forceShowTimer); showMainAfterSplash(splashWindow, mainWindow, splashStartedAt); });
   return mainWindow;
 }
 
@@ -493,7 +457,7 @@ async function registerIpcHandlers(): Promise<void> {
   ] = await Promise.all([
     import('./ipc/registerCoreDatabaseIpc.js'), import('./ipc/registerSorteosIpc.js'), import('./ipc/registerPlantillaIpc.js'), import('./ipc/registerTareasIpc.js'), import('./ipc/registerSesionesIpc.js'), import('./ipc/registerVinculogramaIpc.js'), import('./ipc/registerCriteriosRrllIpc.js'), import('./ipc/registerTicketRestauranteIpc.js'), import('./ipc/registerPresupuestosIpc.js'), import('./ipc/registerEspecialesIpc.js'), import('./ipc/registerTeletrabajoIpc.js'), import('./ipc/registerConfiguracionIpc.js'), import('./ipc/registerLicenciasSinSueldoIpc.js'), import('./ipc/registerSharedDocumentIpc.js'), import('./ipc/registerLoteriaIpc.js'), import('./ipc/registerOperationalExcelBackupIpc.js'), import('./ipc/registerAyudaEscolarIpc.js'),
   ]);
-  registerCoreDatabaseIpc(() => { isRendererCloseApproved = true; app.quit(); }); registerSorteosIpc(); registerPlantillaIpc(); registerTareasIpc(); registerSesionesIpc(); registerVinculogramaIpc(); registerCriteriosRrllIpc(); registerTicketRestauranteIpc(); registerPresupuestosIpc(); registerEspecialesIpc(); registerTeletrabajoIpc(); registerConfiguracionIpc(); registerLicenciasSinSueldoIpc(); registerSharedDocumentIpc(); registerLoteriaIpc(); registerOperationalExcelBackupIpc(); registerAyudaEscolarIpc();
+  registerCoreDatabaseIpc(); registerSorteosIpc(); registerPlantillaIpc(); registerTareasIpc(); registerSesionesIpc(); registerVinculogramaIpc(); registerCriteriosRrllIpc(); registerTicketRestauranteIpc(); registerPresupuestosIpc(); registerEspecialesIpc(); registerTeletrabajoIpc(); registerConfiguracionIpc(); registerLicenciasSinSueldoIpc(); registerSharedDocumentIpc(); registerLoteriaIpc(); registerOperationalExcelBackupIpc(); registerAyudaEscolarIpc();
 }
 
 if (!app.requestSingleInstanceLock()) {
@@ -511,12 +475,10 @@ if (!app.requestSingleInstanceLock()) {
     // Al actualizar, las otras instancias podrán solicitar su propio cierre
     // ordenado (formularios y cierre SQLite) sin matar procesos.
     try {
-      let frozenPeerWindow: BrowserWindow | null = null;
       const unregisterLocalPeer = await startLocalInstanceUpdateListener(
         async () => {
           const window = BrowserWindow.getAllWindows().find((candidate) => candidate !== startupSplashWindow && candidate !== shutdownWindow && !candidate.isDestroyed());
-          if (!window || window.webContents.isDestroyed()) return false;
-          try { return (await window.webContents.executeJavaScript('window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false', true)) === true; } catch { return false; }
+          return window ? rendererAllowsAppClose(window) : false;
         },
         () => {
           isRendererCloseApproved = true;
@@ -526,14 +488,8 @@ if (!app.requestSingleInstanceLock()) {
           const window = BrowserWindow.getAllWindows().find((candidate) => candidate !== startupSplashWindow && candidate !== shutdownWindow && !candidate.isDestroyed());
           if (!window || window.webContents.isDestroyed()) return false;
           try {
-            window.setEnabled(false);
-            frozenPeerWindow = window;
             return (await window.webContents.executeJavaScript('window.__traccionCanAutoRestart ? window.__traccionCanAutoRestart() === true : false', true)) === true;
           } catch { return false; }
-        },
-        () => {
-          if (frozenPeerWindow && !frozenPeerWindow.isDestroyed()) frozenPeerWindow.setEnabled(true);
-          frozenPeerWindow = null;
         },
       );
       app.on('will-quit', unregisterLocalPeer);
@@ -587,7 +543,7 @@ if (!app.requestSingleInstanceLock()) {
       console.warn('[main-watchdog] No se pudo iniciar el supervisor independiente.', error);
     }
     // PR9C: prueba del aislamiento, desactivada en producción por defecto.
-    // Este proceso solo prueba SQLite en memoria; no participa en los bloqueos SMB.
+    // Este proceso NO abre SQLite ni participa en los bloqueos SMB.
     // Activación explícita: TRACCION_SQLITE_WORKER_PROBE=1
     if (process.env.TRACCION_SQLITE_WORKER_PROBE === '1') {
       try {
@@ -599,7 +555,7 @@ if (!app.requestSingleInstanceLock()) {
             return {
               postMessage: (message) => child.postMessage(message),
               kill: () => { child.kill(); return true; },
-              onMessage: (handler) => { child.on('message', (message: unknown) => handler(message)); },
+              onMessage: (handler) => { child.on('message', (event) => handler(event.data)); },
               onExit: (handler) => { child.on('exit', handler); },
             };
           },
@@ -650,7 +606,8 @@ if (!app.requestSingleInstanceLock()) {
       // Los servicios IPC sí son necesarios para que Ajustes y el monitor
       // puedan indicar el estado de la base y reintentar la conexión.
       notifyMainWatchdogOperation('start', 'startup:initialize-sqlite');
-      const databaseInitialization = persistence.initializeSqlitePersistence().then((dbStatus) => {
+      const [databaseInitialization, ipcRegistration] = await Promise.allSettled([
+        persistence.initializeSqlitePersistence().then((dbStatus) => {
           startupMark('Estado inicial SQLite obtenido');
           updateSplashStep(
             splashWindow, 'database', dbStatus.ready ? 'done' : 'error',
@@ -660,8 +617,8 @@ if (!app.requestSingleInstanceLock()) {
           const message = error instanceof Error ? error.message : String(error);
           updateSplashStep(splashWindow, 'database', 'error', message || 'No se pudo inicializar la base de datos.');
           throw error;
-        }).finally(() => notifyMainWatchdogOperation('finish', 'startup:initialize-sqlite'));
-      const ipcRegistration = registerIpcHandlers().then(() => {
+        }).finally(() => notifyMainWatchdogOperation('finish', 'startup:initialize-sqlite')),
+        registerIpcHandlers().then(() => {
           startupMark('Servicios IPC registrados');
           updateSplashStep(splashWindow, 'services', 'done');
         }).catch((error: unknown) => {
@@ -670,29 +627,19 @@ if (!app.requestSingleInstanceLock()) {
           startupMark('Fallo al registrar servicios IPC');
           saveStartupReport();
           throw error;
-        });
-      // Observar inmediatamente el rechazo, incluso si el renderer se abre antes.
-      const databaseOutcome = databaseInitialization.catch((error: unknown) => {
-        console.error('[startup] SQLite no pudo inicializarse; edición bloqueada.', error);
-        startupMark('Fallo de inicialización SQLite');
-        saveStartupReport();
-      });
-      if (showInterfaceDuringSqliteStartup) {
-        await ipcRegistration;
-      } else {
-        await Promise.all([databaseOutcome, ipcRegistration]);
+        }),
+      ]);
+      if (ipcRegistration.status === 'rejected') throw ipcRegistration.reason;
+      if (databaseInitialization.status === 'rejected') {
+        console.error('[startup] SQLite no pudo inicializarse; se abrirá el dashboard con la edición bloqueada.', databaseInitialization.reason);
       }
-      logStartupPhase(startupStartedAt, showInterfaceDuringSqliteStartup ? 'IPC ready; SQLite initialization pending or complete' : 'SQLite and IPC ready');
+      logStartupPhase(startupStartedAt, 'SQLite and IPC ready');
 
       if (startupCloseRequested) return;
       updateSplashStep(splashWindow, 'interface', 'active');
       startupMark('Creación de ventana principal');
       createWindow(splashWindow, splashStartedAt, persistence.setDatabaseConnectivityIssueNotifier);
       logStartupPhase(startupStartedAt, 'main window loading');
-      // El motor aislado permite mostrar el HTML sin esperar al SMB. No
-      // finalizar el arranque ni admitir cierre hasta terminar la activación.
-      if (showInterfaceDuringSqliteStartup) await databaseOutcome;
-      saveStartupReport();
       app.on('activate', () => { if (BrowserWindow.getAllWindows().length === 0) createWindow(null, Date.now(), persistence.setDatabaseConnectivityIssueNotifier); });
     } catch (error: unknown) {
       console.error('[startup] Error durante el arranque de TrAcción.', error);
@@ -710,7 +657,6 @@ if (!app.requestSingleInstanceLock()) {
       notifyMainWatchdogOperation('finish', 'startup:initialize-sqlite');
       startupInProgress = false;
       if (startupCloseRequested) {
-        isRendererCloseApproved = true;
         startupMark('Inicialización finalizada; cierre solicitado');
         saveStartupReport();
         app.quit();
@@ -741,73 +687,16 @@ if (!app.requestSingleInstanceLock()) {
     // diagnosticar también un cierre que no llegue a completar la escritura final.
     void writeShutdownPerformance({ totalMs: 0, vacuumMs: 0, shutdownBackupMs: 0, closeDatabaseMs: 0 })
       .catch((error: unknown) => console.warn('No se ha podido iniciar la métrica de cierre.', error));
-    const finishQuit = (): void => {
+    loadSqlitePersistenceModule()
+      .then(({ closeSqlitePersistence }) => closeSqlitePersistence())
+      .then((metrics) => writeShutdownPerformance({ ...metrics, totalMs: Math.max(metrics.totalMs, Date.now() - shutdownStartedAt) }))
+      .catch((error: unknown) => console.warn('No se ha podido completar el cierre SQLite antes de salir.', error))
+      .finally(() => {
       isQuitAfterSqlitePersistenceClosed = true;
       if (shutdownWindow && !shutdownWindow.isDestroyed()) shutdownWindow.destroy();
       shutdownWindow = null;
-      if (restartAfterConfirmedClose) {
-        restartAfterConfirmedClose = false;
-        app.relaunch({ args: process.argv.slice(1) });
-      }
       app.quit();
-    };
-    void loadSqlitePersistenceModule()
-      .then(({ closeSqlitePersistence }) => closeSqlitePersistence())
-      .then(async (metrics) => {
-        if (metrics.engineExitedUncleanly) {
-          if (!metrics.engineExitSafeForRestart) {
-            restartAfterConfirmedClose = false;
-            cancelSqliteRestartDrain();
-          }
-          dialog.showErrorBox('TrAcción · Motor SQLite finalizado',
-            'El proceso SQLite ya ha terminado. Se permite salir, pero no se confirma un cierre limpio ni una copia de cierre. Revisa el diario de incidencias antes de repetir operaciones.');
-        }
-        if (metrics.shutdownHandleCloseFailure) {
-          restartAfterConfirmedClose = false;
-          cancelSqliteRestartDrain();
-          await writeFile(path.join(app.getPath('userData'), 'last-sqlite-shutdown-error.json'), JSON.stringify({ recordedAt: new Date().toISOString(), reason: metrics.shutdownHandleCloseFailure, ownerExited: true }), 'utf8').catch((error: unknown) => console.warn('No se pudo registrar el cierre del handle.', error));
-        }
-        if (metrics.shutdownBackupFailure) {
-          restartAfterConfirmedClose = false;
-          cancelSqliteRestartDrain();
-          await writeFile(path.join(app.getPath('userData'), 'last-incomplete-shutdown-backup.json'),
-            JSON.stringify({ recordedAt: new Date().toISOString(), reason: metrics.shutdownBackupFailure }), 'utf8')
-            .catch((error: unknown) => console.warn('No se pudo registrar el backup pendiente.', error));
-          console.warn('SQLite cerrado; copia de seguridad pendiente:', metrics.shutdownBackupFailure);
-        }
-        if (metrics.shutdownBackupWarnings?.length) {
-          // El motor confirmó cierre. No relanzar automáticamente mientras
-          // falten destinos de backup. Conservar un informe independiente
-          // que no desaparece al sobrescribir la métrica del siguiente cierre.
-          restartAfterConfirmedClose = false;
-          cancelSqliteRestartDrain();
-          const destinations = metrics.shutdownBackupWarnings.map(item => item === 'daily' ? 'diaria' : 'secundaria').join(', ');
-          await writeFile(path.join(app.getPath('userData'), 'last-incomplete-shutdown-backup.json'),
-            JSON.stringify({ recordedAt: new Date().toISOString(), incompleteDestinations: metrics.shutdownBackupWarnings }), 'utf8')
-            .catch((error: unknown) => console.warn('No se pudo registrar el backup incompleto.', error));
-          console.warn('Copias adicionales pendientes:', destinations);
-        }
-        await writeShutdownPerformance({ ...metrics, totalMs: Math.max(metrics.totalMs, Date.now() - shutdownStartedAt) })
-          .catch((error: unknown) => console.warn('No se pudo guardar la métrica de cierre.', error));
-        finishQuit();
-      })
-      .catch((error: unknown) => {
-        console.warn('No se ha podido completar el cierre SQLite antes de salir.', error);
-        const reason = error instanceof Error ? error.message : String(error);
-        void writeFile(path.join(app.getPath('userData'), 'last-sqlite-shutdown-error.json'), JSON.stringify({ recordedAt: new Date().toISOString(), reason, queue: getSqliteIpcQueueDiagnostics() }), 'utf8').catch(() => undefined);
-        restartAfterConfirmedClose = false;
-        cancelSqliteRestartDrain();
-        if (process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT !== '1') {
-          finishQuit();
-          return;
-        }
-        if (shutdownWindow && !shutdownWindow.isDestroyed()) shutdownWindow.destroy();
-        shutdownWindow = null;
-        isShutdownInProgress = false;
-        isRendererCloseApproved = false;
-        dialog.showErrorBox('TrAcción · Cierre SQLite no confirmado',
-          'No se ha confirmado el cierre del motor. Se conserva la sesión bloqueada para evitar interrumpir una operación incierta. No repitas guardados ni fuerces el cierre sin revisar el diagnóstico. Motivo: ' + reason);
-      });
+    });
   });
   app.on('window-all-closed', () => { if (process.platform !== 'darwin') app.quit(); });
 }

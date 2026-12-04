@@ -1,4 +1,3 @@
-import { sameTicketEmployee } from '../domain/ticketPeople';
 import { AlertTriangle, Ban, Calculator, CheckCircle2, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ActionButton } from '../../../components/ui/ActionButton';
@@ -131,7 +130,7 @@ export function CalculationPanel({
   const [movementObservations, setMovementObservations] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
   const [savingMovement, setSavingMovement] = useState(false);
-  const { alert, confirm, dialogNode } = useAppDialog();
+  const { alert, dialogNode } = useAppDialog();
   const validColumnIds =
     mode === 'monthly' ? monthlyCalculationTableColumnIds : contributionCalculationTableColumnIds;
   const { preferences, setSort, setColumnWidth, setColumnOrder, resetColumnWidths } =
@@ -355,7 +354,7 @@ export function CalculationPanel({
                 onClick={(event) => {
                   event.stopPropagation();
                   if (row.excludedFromOrder) {
-                    const nextExclusions = (config.monthlyOrderExclusions ?? []).filter((item) => !(sameTicketEmployee(item.empleado, row.empleado) && item.year === year && item.month === month));
+                    const nextExclusions = (config.monthlyOrderExclusions ?? []).filter((item) => !(item.empleado === row.empleado && item.year === year && item.month === month));
                     void onUpdateConfig({ ...config, monthlyOrderExclusions: nextExclusions });
                   } else {
                     setExclusionReason('Baja');
@@ -435,7 +434,7 @@ export function CalculationPanel({
           />
           {mode === 'monthly' ? (
             <ActionButton
-              disabled={!calculation.rows.some(row => !row.excludedFromOrder && row.ticketsFinales > 0)}
+              disabled={calculation.rows.length === 0}
               onClick={() =>
                 void exportTicketRestaurantLoadWorkbook({
                   calculationRows: calculation.rows,
@@ -483,20 +482,7 @@ export function CalculationPanel({
                   });
                 }} variant="save">Registrar pedido realizado</ActionButton>
               ) : (
-                <>
-                <ActionButton disabled={savingOrder || savingMovement} icon={RotateCcw} iconOnly={false} onClick={async () => {
-                  if (monthMovements.length) { await alert('No se puede reabrir el pedido mientras existan movimientos posteriores. Revisa primero esos movimientos.', { type: 'error' }); return; }
-                  if (!(await confirm('Se eliminará únicamente el registro interno del pedido inicial. No se cancela ningún pedido enviado a Cheque Gourmet. ¿Continuar?', { title: 'Reabrir pedido', confirmLabel: 'Reabrir pedido', cancelLabel: 'Cancelar', danger: true }))) return;
-                  setSavingOrder(true);
-                  try {
-                    const orders = { ...(config.monthlyOrders ?? {}) };
-                    delete orders[orderMonthKey];
-                    const result = await onUpdateConfig({ ...config, monthlyOrders: orders });
-                    if (!result.ok) await alert(result.message ?? 'No se ha podido reabrir el pedido.', { type: 'error' });
-                  } finally { setSavingOrder(false); }
-                }} variant="secondary">Reabrir pedido</ActionButton>
-                <ActionButton disabled={savingOrder} icon={Plus} iconOnly={false} onClick={() => { setMovementEmployee(''); setMovementTickets(0); setMovementReason(''); setMovementObservations(''); setMovementOpen(true); }} variant="add">Movimiento de pedido</ActionButton>
-                </>
+                <ActionButton icon={Plus} iconOnly={false} onClick={() => { setMovementEmployee(''); setMovementTickets(0); setMovementReason(''); setMovementObservations(''); setMovementOpen(true); }} variant="add">Movimiento de pedido</ActionButton>
               )}
             </div>
           </div>
@@ -589,7 +575,7 @@ export function CalculationPanel({
             <ActionButton iconOnly={false} onClick={() => setExclusionRow(null)} size="sm" variant="secondary">Cancelar</ActionButton>
             <ActionButton disabled={savingExclusion || !exclusionReason.trim()} onClick={() => {
               setSavingExclusion(true);
-              const nextExclusions = [...(config.monthlyOrderExclusions ?? []).filter((item) => !(sameTicketEmployee(item.empleado, exclusionRow.empleado) && item.year === year && item.month === month)), { empleado: exclusionRow.empleado, year, month, reason: exclusionReason.trim(), deliveredTickets, createdAt: new Date().toISOString() }];
+              const nextExclusions = [...(config.monthlyOrderExclusions ?? []).filter((item) => !(item.empleado === exclusionRow.empleado && item.year === year && item.month === month)), { empleado: exclusionRow.empleado, year, month, reason: exclusionReason.trim(), deliveredTickets, createdAt: new Date().toISOString() }];
               void onUpdateConfig({ ...config, monthlyOrderExclusions: nextExclusions }).then((result) => {
                 setSavingExclusion(false);
                 if (result.ok) setExclusionRow(null);
@@ -623,14 +609,14 @@ export function CalculationPanel({
           <ModalFooter>
             {adjustmentRow.manuallyAdjusted ? (
               <ActionButton iconOnly={false} onClick={() => {
-                const next = (config.monthlyOrderAdjustments ?? []).filter((item) => !(sameTicketEmployee(item.empleado, adjustmentRow.empleado) && item.year === year && item.month === month));
+                const next = (config.monthlyOrderAdjustments ?? []).filter((item) => !(item.empleado === adjustmentRow.empleado && item.year === year && item.month === month));
                 void onUpdateConfig({ ...config, monthlyOrderAdjustments: next }).then((result) => { if (result.ok) setAdjustmentRow(null); });
               }} size="sm" variant="secondary">Eliminar ajuste</ActionButton>
             ) : null}
             <ActionButton iconOnly={false} onClick={() => setAdjustmentRow(null)} size="sm" variant="secondary">Cancelar</ActionButton>
             <ActionButton disabled={savingAdjustment || !adjustmentReason.trim()} iconOnly={false} onClick={() => {
               setSavingAdjustment(true);
-              const next = [...(config.monthlyOrderAdjustments ?? []).filter((item) => !(sameTicketEmployee(item.empleado, adjustmentRow.empleado) && item.year === year && item.month === month)), { empleado: adjustmentRow.empleado, year, month, tickets: adjustmentTickets, reason: adjustmentReason.trim(), createdAt: new Date().toISOString() }];
+              const next = [...(config.monthlyOrderAdjustments ?? []).filter((item) => !(item.empleado === adjustmentRow.empleado && item.year === year && item.month === month)), { empleado: adjustmentRow.empleado, year, month, tickets: adjustmentTickets, reason: adjustmentReason.trim(), createdAt: new Date().toISOString() }];
               void onUpdateConfig({ ...config, monthlyOrderAdjustments: next }).then((result) => {
                 setSavingAdjustment(false);
                 if (result.ok) setAdjustmentRow(null);

@@ -1,4 +1,3 @@
-import { SQLITE_ENGINE_IPC_TIMEOUT_MS } from './sqliteEngineSafety.js';
 import { beginSqliteWrite, finishSqliteWrite } from './sqliteIncidentJournal.js';
 import { AsyncLocalStorage } from 'node:async_hooks';
 import { recordMultiuserMetric } from './multiuserPerformanceDiagnostics.js';
@@ -204,8 +203,7 @@ export function enqueueSqliteIpc<T>(
   }
   const startedAt = Date.now();
   queuedOperations += 1;
-  const timeoutMs = process.env.TRACCION_SQLITE_ENGINE_EXPERIMENT === '1'
-    ? SQLITE_ENGINE_IPC_TIMEOUT_MS : resolveSqliteIpcTimeoutMs(operationName);
+  const timeoutMs = resolveSqliteIpcTimeoutMs(operationName);
   const readOnly = isSqliteIpcReadOnlyOperation(operationName);
 
   let resolveObservedOperation!: (value: Awaited<T> | PromiseLike<Awaited<T>>) => void;
@@ -268,14 +266,4 @@ export function enqueueSqliteIpc<T>(
   }
   sqliteIpcQueue = queueExecution.catch(() => undefined);
   return observedOperation;
-}
-
-// Contexto del motor aislado, sin una segunda cola ni timeout duplicado.
-export function runSqliteEngineOperation<T>(
-  operationName: string, readOnly: boolean, operation: QueuedIpcOperation<T>,
-): Promise<Awaited<T>> {
-  return sqliteIpcContext.run(
-    { operationName, readOnly },
-    () => Promise.resolve().then(operation),
-  ) as Promise<Awaited<T>>;
 }

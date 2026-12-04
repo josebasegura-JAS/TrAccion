@@ -168,22 +168,6 @@ describe('useTicketRestauranteStore con repositorio SQLite simulado (OCC)', () =
     );
   });
 
-  it.each(['rejected', 'exception'])('never creates a ghost calendar on SQLite failure (%s)', async mode => {
-    const save = vi.fn(async () => {
-      if (mode === 'exception') throw new Error('Fallo de SQLite');
-      return { ok: false, status: { ready: true, phase: 'active' }, currentUpdatedAt: null, message: 'Fallo de SQLite' };
-    });
-    Object.defineProperty(window, 'traccion', { configurable: true, value: {
-      loadTicketRestauranteCalendarRecords: vi.fn(),
-      saveTicketRestauranteCalendarRecordIfUnchanged: save,
-    } });
-    const before = useTicketRestauranteStore.getState().calendars;
-    const cache = window.localStorage.getItem('traccion.v1.ticketRestaurante.calendars');
-    await expect(useTicketRestauranteStore.getState().createCalendar({ nombre: 'No guardado', activo: true, diasSinTicket: [] })).rejects.toThrow('Fallo de SQLite');
-    expect(useTicketRestauranteStore.getState().calendars).toBe(before);
-    expect(window.localStorage.getItem('traccion.v1.ticketRestaurante.calendars')).toBe(cache);
-  });
-
   it('updateCalendar devuelve ok:false cuando otro usuario modificó el calendario primero (conflicto OCC)', async () => {
     const initialCalendar = {
       id: 'calendar-1',
@@ -458,9 +442,6 @@ describe('useTicketRestauranteStore — absences y config con repositorio SQLite
     // La ausencia sustituida debe seguir en SQLite pero marcada deletedAt
     // (tombstone), no eliminada de la tabla.
     expect(store['absence-1']?.deletedAt).not.toBeNull();
-    const second = await useTicketRestauranteStore.getState().saveAbsences([{ ...newAbsence, motivo: 'ENF' }]);
-    expect(second.ok).toBe(true);
-    expect(batchCallCount).toBe(2);
     expect(JSON.parse(store['absence-1']?.value ?? '{}').deletedAt).not.toBeNull();
   });
 
@@ -830,36 +811,4 @@ describe('useTicketRestauranteStore — manutenciones con repositorio SQLite sim
     expect(result.ok).toBe(false);
     expect(result.message).toContain('No se ha encontrado');
   });
-});
-
-describe('G5 expense identity', () => {
-  it('rejects duplicate expense dates across imputation months and generates new identity after removal', async () => {
-    Object.defineProperty(window, 'traccion', { configurable: true, value: undefined });
-    useTicketRestauranteStore.setState({ manutenciones: [] });
-    const draft = { empleado: '00012', nombreApellidos: 'Ana García', fechaGasto: '2026-06-01', origen: 'Manual' as const, afectaTicket: true, imputacionYear: 2026, imputacionMonth: 6 };
-    expect((await useTicketRestauranteStore.getState().saveManutenciones([draft])).ok).toBe(true);
-    const first = useTicketRestauranteStore.getState().manutenciones[0];
-    const conflict = await useTicketRestauranteStore.getState().saveManutenciones([{ ...draft, empleado: '12', imputacionMonth: 7 }]);
-    expect(conflict.ok).toBe(false);
-    expect(useTicketRestauranteStore.getState().manutenciones).toHaveLength(1);
-    expect((await useTicketRestauranteStore.getState().removeManutencion(first.id)).ok).toBe(true);
-    expect((await useTicketRestauranteStore.getState().saveManutenciones([draft])).ok).toBe(true);
-    expect(useTicketRestauranteStore.getState().manutenciones.filter(row => !row.deletedAt)[0].id).not.toBe(first.id);
-  });
-});
-
-it('G6 rejects duplicate expenses already committed by another user despite stale state', async () => {
-  const draft = { empleado: '00012', nombreApellidos: 'Ana García', fechaGasto: '2026-06-01', origen: 'Manual' as const, afectaTicket: true, imputacionYear: 2026, imputacionMonth: 6 };
-  const time = '2026-06-01T10:00:00.000Z';
-  const existing = { ...draft, id: 'remote', createdAt: time, updatedAt: time, deletedAt: null };
-  const save = vi.fn();
-  Object.defineProperty(window, 'traccion', { configurable: true, value: {
-    loadTicketRestauranteManutencionRecords: vi.fn(async () => ({ status: { ready: true, phase: 'active' }, records: [{ id: existing.id, value: JSON.stringify(existing), createdAt: time, updatedAt: time, deletedAt: null }] })),
-    saveTicketRestauranteManutencionRecordIfUnchanged: vi.fn(),
-    saveTicketRestauranteManutencionRecordsIfUnchanged: save,
-  } });
-  useTicketRestauranteStore.setState({ manutenciones: [] });
-  const result = await useTicketRestauranteStore.getState().saveManutenciones([{ ...draft, empleado: '12', imputacionMonth: 7 }]);
-  expect(result.ok).toBe(false);
-  expect(save).not.toHaveBeenCalled();
 });

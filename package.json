@@ -1,6 +1,6 @@
 {
   "name": "traccion-v1",
-  "version": "1.3.254",
+  "version": "1.2.254",
   "description": "TrAccion - RRLL Dashboard moderno con Electron, React y TypeScript",
   "author": "TrAccion",
   "private": true,
@@ -17,7 +17,6 @@
     "portable:build": "node scripts/build-portable.mjs",
     "update-manifest:write": "node scripts/write-update-manifest.mjs",
     "test": "vitest run --fileParallelism=false",
-    "test:sqlite-engine:smoke": "tsc -p electron/tsconfig.json && electron dist-electron/sqliteEngineSmoke.js",
     "test:focused": "vitest run --fileParallelism=false",
     "typecheck": "tsc --noEmit && tsc -p electron/tsconfig.json --noEmit",
     "typecheck:tests": "tsc -p tsconfig.tests.json --noEmit && tsc -p electron/tsconfig.tests.json --noEmit && tsc -p tsconfig.e2e.json --noEmit",
@@ -32,7 +31,7 @@
     "test:critical": "npm run test && npm run test:ui",
     "test:all": "npm run validate",
     "test:coverage": "vitest run --fileParallelism --maxWorkers=3 --minWorkers=3 --coverage --reporter=default --reporter=json --outputFile=audit-results/vitest.json",
-    "test:coverage:ci": "vitest run --fileParallelism --maxWorkers=5 --minWorkers=5 --coverage --reporter=default --reporter=json --outputFile=audit-results/vitest.json",
+    "test:coverage:ci": "vitest run --fileParallelism --maxWorkers=4 --minWorkers=4 --coverage --reporter=default --reporter=json --outputFile=audit-results/vitest.json",
     "validate:node": "npm run typecheck:tests && npm run lint && npm run test:coverage && npm run build",
     "validate": "npm run validate:node && npm run test:e2e && npm run electron:rebuild && npm run test:e2e:electron"
   },
@@ -108,12 +107,5 @@
     },
     "npmRebuild": true,
     "icon": "build/icon/traccion-icon-256.ico"
-  },
-  "overrides": {
-    "brace-expansion@1.x": "1.1.21",
-    "brace-expansion@2.x": "2.1.8",
-    "exceljs": {
-      "uuid": "11.1.1"
-    }
   }
 }

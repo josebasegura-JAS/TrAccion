@@ -25,7 +25,6 @@ contextBridge.exposeInMainWorld('traccion', {
   getWindowsUser: () => ipcRenderer.invoke('app:get-windows-user'),
   getAppVersion: () => ipcRenderer.invoke('app:get-version'),
   getAppEnvironment: () => ipcRenderer.invoke('app:environment'),
-  saveTestExport: (buffer: ArrayBuffer, fileName: string) => ipcRenderer.invoke('export:save-test-file', { buffer, fileName }),
   requestSafeRestart: (options?: { automatic?: boolean }) => ipcRenderer.invoke('app:request-safe-restart', options),
   getSqliteQueueDiagnostics: () => ipcRenderer.invoke('database:ipc-queue-diagnostics'),
   getSqliteIncidentReport: () => ipcRenderer.invoke('database:incident-report'),
@@ -106,7 +105,7 @@ contextBridge.exposeInMainWorld('traccion', {
   saveLoteriaCampaignExcel: (payload: { year: number; directoryTemplate: string; fileName: string; buffer: ArrayBuffer }) =>
     ipcRenderer.invoke('loteria:save-campaign-excel', payload),
   selectOperationalExcelBackupDirectory: () => ipcRenderer.invoke('operational-backup:select-directory'),
-  saveOperationalExcelBackup: (payload: { directory: string; fileName: string; cleanupPrefix: string; buffer: ArrayBuffer; manual?: boolean }) =>
+  saveOperationalExcelBackup: (payload: { directory: string; fileName: string; cleanupPrefix: string; buffer: ArrayBuffer }) =>
     ipcRenderer.invoke('operational-backup:save-excel', payload),
   acquireRecordLock: (payload: { module: string; recordId: string }) =>
     ipcRenderer.invoke('recordLock:acquire', payload),

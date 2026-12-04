@@ -164,7 +164,6 @@ export async function startLocalInstanceUpdateListener(
   canClose: () => Promise<boolean>,
   close: () => void,
   canCloseNow: () => Promise<boolean> = canClose,
-  cancelClose: () => void = () => undefined,
 ): Promise<() => void> {
   if (process.platform !== 'win32' || !process.env.PORTABLE_EXECUTABLE_FILE) return () => undefined;
 
@@ -213,14 +212,12 @@ export async function startLocalInstanceUpdateListener(
         void Promise.resolve().then(canCloseNow).then((approved) => {
           if (approved !== true || socket.destroyed) {
             closing = false;
-            cancelClose();
             if (!socket.destroyed) socket.end(JSON.stringify({ ok: false, message: 'El estado de edición cambió; actualización cancelada.' }) + '\n');
             return;
           }
           socket.end(JSON.stringify({ ok: true, message: 'Iniciando cierre ordenado.' }) + '\n', () => setImmediate(close));
         }).catch(() => {
           closing = false;
-          cancelClose();
           socket.end(JSON.stringify({ ok: false, message: 'No se pudo confirmar el cierre final.' }) + '\n');
         });
       } else {

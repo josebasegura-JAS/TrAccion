@@ -123,9 +123,7 @@ a {
   font-size: 0.75rem;
   font-weight: 600;
   line-height: 1.35;
-  text-align: left;
-  white-space: pre-line;
-  overflow-wrap: anywhere;
+  text-align: center;
   pointer-events: none;
   opacity: 0;
   transform: translateY(2px);
@@ -266,8 +264,6 @@ a {
   color: #fee2e2;
   padding: 14px 16px;
 }
-
-.persistence-error-banner > button { pointer-events: auto; }
 
 .persistence-error-banner strong {
   display: block;
