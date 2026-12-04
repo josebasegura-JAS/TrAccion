@@ -977,6 +977,12 @@ export function TicketRestaurantePage({
     setIsManutencionMonthModalOpen(true);
   };
 
+  const invalidateManutencionesReview = (year: number, month: number) =>
+    updateConfig((current) => {
+      if (!getTicketMonthlyWorkflowReview(current, year, month).manutencionesReviewed) return current;
+      return withTicketWorkflowReview(current, year, month, 'manutencionesReviewed', false);
+    });
+
   const confirmSaveManutencionPreview = () => {
     const drafts: TicketManutencionDraft[] = manutencionPreviewRows
       .filter((row) => row.importar && row.errors.length === 0)
@@ -1013,30 +1019,26 @@ export function TicketRestaurantePage({
     void (async () => {
       const result = await saveManutenciones(drafts);
       if (!result.ok) {
-        setManutencionImportMessage(
+        await alert(
           result.message ??
             'No se han podido guardar las manutenciones. Recarga e inténtalo de nuevo.',
+          { type: 'error' },
         );
         return;
       }
-      await updateConfig(
-        withTicketWorkflowReview(
-          config,
-          manutencionImputationYear,
-          manutencionImputationMonth,
-          'manutencionesReviewed',
-          false,
-        ),
-      );
+      const review = saved > 0
+        ? await invalidateManutencionesReview(manutencionImputationYear, manutencionImputationMonth)
+        : { ok: true };
       setManutencionPreviewRows([]);
       setIsManutencionMonthModalOpen(false);
       manutencionList.setPeriod(manutencionImputation.period);
       const duplicateText = duplicates > 0 ? ` Duplicadas omitidas: ${duplicates}.` : '';
+      const reviewText = review.ok ? '' : ' No se pudo actualizar el estado de revisión del pedido.';
       setManutencionImportMessage(
         `Manutenciones guardadas: ${saved}.${duplicateText} Imputación: ${formatManutencionMonth(
           manutencionImputationYear,
           manutencionImputationMonth,
-        )}.`,
+        )}.${reviewText}`,
       );
     })();
   };
@@ -1048,9 +1050,10 @@ export function TicketRestaurantePage({
         setManutencionImportMessage(result.message ?? 'No se ha podido eliminar la manutención.');
         return;
       }
-      await updateConfig(
-        withTicketWorkflowReview(config, manutencionYear, manutencionMonth, 'manutencionesReviewed', false),
-      );
+      const review = await invalidateManutencionesReview(manutencionYear, manutencionMonth);
+      if (!review.ok) {
+        setManutencionImportMessage('La manutención se eliminó. No se pudo actualizar el estado de revisión del pedido.');
+      }
     })();
   };
 

@@ -268,6 +268,7 @@ pueden coincidir, pero representan conceptos distintos.
 - Un movimiento positivo representa tickets adicionales; uno negativo, una corrección/anulación.
 - Debe conservar fecha, cantidad y motivo; cuando corresponda, persona, precio e importe.
 - Los movimientos modifican el **total realmente solicitado**, no el pedido inicial histórico.
+- Eliminar un movimiento requiere confirmar su motivo y número de tickets. Si falla el guardado, se informa del error y se conserva el movimiento.
 - Un movimiento de pedido **no genera ni elimina automáticamente deuda**.
 
 ### 8.13. Total real y control

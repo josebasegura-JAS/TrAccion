@@ -2,11 +2,14 @@ import { sameTicketEmployee } from '../domain/ticketPeople';
 import { AlertTriangle, Ban, Calculator, CheckCircle2, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ActionButton } from '../../../components/ui/ActionButton';
+import { useToast } from '../../../components/ui/useToast';
+import type { TicketConfigUpdate } from '../store/useTicketRestauranteWriteActions';
 import { useAppDialog } from '../../../hooks/useAppDialog';
 import { ModalBody, ModalFooter, ModalHeader, ModalShell, ModalTitle } from '../../../components/ui/ModalShell';
 import {
   calculateMonthlyTicketOrder,
   getEffectiveTicketPrice,
+  type TicketOrderMovement,
   type TicketPersonCalculation,
   type TicketRestaurantAbsence,
   type TicketCalendar,
@@ -110,7 +113,7 @@ export function CalculationPanel({
   exportPayload: ExportTablePayload<TicketPersonCalculation>;
   onMonthChange: (value: string) => void;
   onNextMonth: () => void;
-  onUpdateConfig?: (config: TicketRestaurantConfig) => Promise<{ ok: boolean; message?: string }>;
+  onUpdateConfig?: (config: TicketConfigUpdate) => Promise<{ ok: boolean; message?: string }>;
   onPreviousMonth: () => void;
   onYearChange: (value: string) => void;
   year: number;
@@ -131,7 +134,9 @@ export function CalculationPanel({
   const [movementObservations, setMovementObservations] = useState('');
   const [savingOrder, setSavingOrder] = useState(false);
   const [savingMovement, setSavingMovement] = useState(false);
+  const [removingMovement, setRemovingMovement] = useState(false);
   const { alert, confirm, dialogNode } = useAppDialog();
+  const toast = useToast();
   const validColumnIds =
     mode === 'monthly' ? monthlyCalculationTableColumnIds : contributionCalculationTableColumnIds;
   const { preferences, setSort, setColumnWidth, setColumnOrder, resetColumnWidths } =
@@ -169,6 +174,31 @@ export function CalculationPanel({
   }, [absences, calculation.rows, mode]);
   const orderMonthKey = `${year}-${String(month).padStart(2, '0')}`;
   const registeredOrder = config.monthlyOrders?.[orderMonthKey];
+  const removeOrderMovement = async (movement: TicketOrderMovement) => {
+    if (!onUpdateConfig || removingMovement) return;
+    setRemovingMovement(true);
+    try {
+      const confirmed = await confirm(
+        `Se quitará del total solicitado el movimiento «${movement.reason}» (${movement.tickets > 0 ? '+' : ''}${movement.tickets} tickets). El pedido inicial se conserva.`,
+        { title: 'Eliminar movimiento', confirmLabel: 'Eliminar', cancelLabel: 'Cancelar', danger: true },
+      );
+      if (!confirmed) return;
+
+      const result = await onUpdateConfig((current) => {
+        const movements = current.orderMovements ?? [];
+        if (!movements.some((item) => item.id === movement.id)) return current;
+        return { ...current, orderMovements: movements.filter((item) => item.id !== movement.id) };
+      });
+      if (!result.ok) {
+        await alert(result.message ?? 'No se ha podido eliminar el movimiento.', { type: 'error' });
+        return;
+      }
+      toast.success('Movimiento eliminado del pedido.');
+    } finally {
+      setRemovingMovement(false);
+    }
+  };
+
   const monthMovements = (config.orderMovements ?? []).filter((item) => item.year === year && item.month === month);
   const movementTotal = monthMovements.reduce((sum, item) => sum + item.tickets, 0);
   const movementAmountTotal = monthMovements.reduce((sum, item) => sum + (item.amount ?? item.tickets * effectiveTicketPrice), 0);
@@ -356,7 +386,9 @@ export function CalculationPanel({
                   event.stopPropagation();
                   if (row.excludedFromOrder) {
                     const nextExclusions = (config.monthlyOrderExclusions ?? []).filter((item) => !(sameTicketEmployee(item.empleado, row.empleado) && item.year === year && item.month === month));
-                    void onUpdateConfig({ ...config, monthlyOrderExclusions: nextExclusions });
+                    void onUpdateConfig({ ...config, monthlyOrderExclusions: nextExclusions }).then((result) => {
+                      if (!result.ok) void alert(result.message ?? 'No se ha podido volver a incluir a la persona en el pedido.', { type: 'error' });
+                    });
                   } else {
                     setExclusionReason('Baja');
                     setDeliveredTickets(0);
@@ -407,7 +439,7 @@ export function CalculationPanel({
     );
 
     return baseColumns;
-  }, [config, effectiveTicketPrice, mode, month, onUpdateConfig, year]);
+  }, [alert, config, effectiveTicketPrice, mode, month, onUpdateConfig, year]);
 
   return (
     <div className="rounded-2xl border border-metro-border bg-metro-panel p-3 shadow-card">
@@ -484,7 +516,7 @@ export function CalculationPanel({
                 }} variant="save">Registrar pedido realizado</ActionButton>
               ) : (
                 <>
-                <ActionButton disabled={savingOrder || savingMovement} icon={RotateCcw} iconOnly={false} onClick={async () => {
+                <ActionButton disabled={savingOrder || savingMovement || removingMovement} icon={RotateCcw} iconOnly={false} onClick={async () => {
                   if (monthMovements.length) { await alert('No se puede reabrir el pedido mientras existan movimientos posteriores. Revisa primero esos movimientos.', { type: 'error' }); return; }
                   if (!(await confirm('Se eliminará únicamente el registro interno del pedido inicial. No se cancela ningún pedido enviado a Cheque Gourmet. ¿Continuar?', { title: 'Reabrir pedido', confirmLabel: 'Reabrir pedido', cancelLabel: 'Cancelar', danger: true }))) return;
                   setSavingOrder(true);
@@ -495,7 +527,7 @@ export function CalculationPanel({
                     if (!result.ok) await alert(result.message ?? 'No se ha podido reabrir el pedido.', { type: 'error' });
                   } finally { setSavingOrder(false); }
                 }} variant="secondary">Reabrir pedido</ActionButton>
-                <ActionButton disabled={savingOrder} icon={Plus} iconOnly={false} onClick={() => { setMovementEmployee(''); setMovementTickets(0); setMovementReason(''); setMovementObservations(''); setMovementOpen(true); }} variant="add">Movimiento de pedido</ActionButton>
+                <ActionButton disabled={savingOrder || removingMovement} icon={Plus} iconOnly={false} onClick={() => { setMovementEmployee(''); setMovementTickets(0); setMovementReason(''); setMovementObservations(''); setMovementOpen(true); }} variant="add">Movimiento de pedido</ActionButton>
                 </>
               )}
             </div>
@@ -513,7 +545,16 @@ export function CalculationPanel({
               {monthMovements.map((movement) => (
                 <div className="flex items-center justify-between gap-2 rounded-lg border border-metro-border bg-metro-panel px-3 py-2 text-xs" key={movement.id}>
                   <span className="text-metro-secondary"><strong className="text-metro-text">{movement.tickets > 0 ? '+' : ''}{movement.tickets}</strong> · {movement.nombreApellidos || movement.empleado || 'General'} · {movement.reason} · {movement.date}</span>
-                  <button aria-label="Eliminar movimiento" className="text-metro-muted hover:text-metro-red" onClick={() => { const next = (config.orderMovements ?? []).filter((item) => item.id !== movement.id); void onUpdateConfig({ ...config, orderMovements: next }); }} title="Eliminar movimiento" type="button"><Trash2 className="h-3.5 w-3.5" /></button>
+                  <button
+                    aria-label="Eliminar movimiento"
+                    className="text-metro-muted hover:text-metro-red"
+                    disabled={removingMovement || savingMovement || savingOrder}
+                    onClick={() => void removeOrderMovement(movement)}
+                    title="Eliminar movimiento"
+                    type="button"
+                  >
+                    <Trash2 className="h-3.5 w-3.5" />
+                  </button>
                 </div>
               ))}
             </div>
@@ -622,9 +663,14 @@ export function CalculationPanel({
           </ModalBody>
           <ModalFooter>
             {adjustmentRow.manuallyAdjusted ? (
-              <ActionButton iconOnly={false} onClick={() => {
+              <ActionButton disabled={savingAdjustment} iconOnly={false} onClick={() => {
+                setSavingAdjustment(true);
                 const next = (config.monthlyOrderAdjustments ?? []).filter((item) => !(sameTicketEmployee(item.empleado, adjustmentRow.empleado) && item.year === year && item.month === month));
-                void onUpdateConfig({ ...config, monthlyOrderAdjustments: next }).then((result) => { if (result.ok) setAdjustmentRow(null); });
+                void onUpdateConfig({ ...config, monthlyOrderAdjustments: next }).then((result) => {
+                  setSavingAdjustment(false);
+                  if (result.ok) setAdjustmentRow(null);
+                  else void alert(result.message ?? 'No se ha podido eliminar el ajuste.', { type: 'error' });
+                });
               }} size="sm" variant="secondary">Eliminar ajuste</ActionButton>
             ) : null}
             <ActionButton iconOnly={false} onClick={() => setAdjustmentRow(null)} size="sm" variant="secondary">Cancelar</ActionButton>
@@ -634,6 +680,7 @@ export function CalculationPanel({
               void onUpdateConfig({ ...config, monthlyOrderAdjustments: next }).then((result) => {
                 setSavingAdjustment(false);
                 if (result.ok) setAdjustmentRow(null);
+                else void alert(result.message ?? 'No se ha podido guardar el ajuste.', { type: 'error' });
               });
             }} size="sm" variant="primary">Guardar ajuste</ActionButton>
           </ModalFooter>
