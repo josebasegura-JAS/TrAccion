@@ -227,3 +227,57 @@ test('Ticket Restaurante conserva periodos distintos para pedido, manutenciones 
     await close();
   }
 });
+
+test('el logotipo protege los cambios de calendario y guardar el nombre conserva las fechas', async () => {
+  const { page, close } = await launchTraccionElectronWithIsolatedSharedDatabase();
+  try {
+    await navigateToModule(page, TICKET_RESTAURANTE_GROUP, TICKET_RESTAURANTE_MODULE);
+    await openCalendars(page);
+    const logo = page.getByRole('button', { name: 'TrAcción — volver al panel principal' });
+    const guard = page.getByRole('dialog', { name: 'Cambios sin guardar' });
+    const name = page.getByLabel('Nombre calendario');
+    const calendarName = 'Calendario ficticio de navegación';
+    await name.fill(calendarName);
+
+    await logo.click();
+    await expect(guard).toContainText('se perderán');
+    await guard.getByRole('button', { name: 'Seguir editando' }).click();
+    await expect(name).toHaveValue(calendarName);
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    const selected = page.getByLabel('Selector calendario').locator('option:checked');
+    await expect(selected).toHaveText(calendarName);
+
+    await page.getByRole('button', { name: 'Editar', exact: true }).click();
+    const updatedName = calendarName + ' editado';
+    await name.fill(updatedName);
+    const year = await page.getByLabel('Selector año').inputValue();
+    const date = `${year}-01-05`;
+    const normalDay = page.getByRole('button', { name: date, exact: true });
+    const excludedDay = page.getByRole('button', { name: date + ' sin ticket', exact: true });
+    await normalDay.click();
+
+    await logo.click();
+    await expect(guard).toContainText('se perderán');
+    await guard.getByRole('button', { name: 'Seguir editando' }).click();
+    await expect(name).toHaveValue(updatedName);
+    await expect(excludedDay).toBeVisible();
+
+    const saveDates = page.getByRole('button', { name: 'Guardar cambios', exact: true }).first();
+    await saveDates.click();
+    await expect(saveDates).toBeDisabled();
+    await page.getByRole('button', { name: 'Guardar', exact: true }).click();
+    await expect(selected).toHaveText(updatedName);
+    await expect(excludedDay).toBeVisible();
+
+    await excludedDay.click();
+    await logo.click();
+    await guard.getByRole('button', { name: 'Salir sin guardar' }).click();
+    await expect(page.getByRole('heading', { name: 'Dashboard RRLL' })).toBeVisible();
+    await navigateToModule(page, TICKET_RESTAURANTE_GROUP, TICKET_RESTAURANTE_MODULE);
+    await openCalendars(page);
+    await expect(selected).toHaveText(updatedName);
+    await expect(excludedDay).toBeVisible();
+  } finally {
+    await close();
+  }
+});

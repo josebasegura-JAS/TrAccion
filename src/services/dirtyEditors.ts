@@ -1,18 +1,26 @@
-const dirtyEditorIds = new Set<string>();
+const dirtyEditors = new Map<string, boolean>();
 
-export function setEditorDirty(editorId: string, isDirty: boolean): void {
-  if (isDirty) dirtyEditorIds.add(editorId);
-  else dirtyEditorIds.delete(editorId);
+export function setEditorDirty(
+  editorId: string,
+  isDirty: boolean,
+  { recoverableOnNavigation = true }: { recoverableOnNavigation?: boolean } = {},
+): void {
+  if (isDirty) dirtyEditors.set(editorId, recoverableOnNavigation);
+  else dirtyEditors.delete(editorId);
 }
 
 export function unregisterDirtyEditor(editorId: string): void {
-  dirtyEditorIds.delete(editorId);
+  dirtyEditors.delete(editorId);
 }
 
 export function getDirtyEditorCount(): number {
-  return dirtyEditorIds.size;
+  return dirtyEditors.size;
 }
 
 export function hasDirtyEditors(): boolean {
-  return dirtyEditorIds.size > 0;
+  return dirtyEditors.size > 0;
+}
+
+export function hasUnrecoverableDirtyEditors(): boolean {
+  return Array.from(dirtyEditors.values()).includes(false);
 }

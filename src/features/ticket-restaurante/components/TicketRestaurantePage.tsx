@@ -1,5 +1,5 @@
 import { CalendarDays, RotateCcw, Save } from 'lucide-react';
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { addMonths as addTicketYearMonth } from '../domain/ticketDates';
 import { useTicketRestauranteWriteActions } from '../store/useTicketRestauranteWriteActions';
 import {
@@ -45,6 +45,7 @@ import { FloatingSaveAction } from '../../../components/ui/FloatingSaveAction';
 import { useAppDialog } from '../../../hooks/useAppDialog';
 import { useToast } from '../../../components/ui/useToast';
 import { useEmployeeStore } from '../../plantilla/store/useEmployeeStore';
+import { setEditorDirty, unregisterDirtyEditor } from '../../../services/dirtyEditors';
 import { buildFilterLabel } from '../../../shared/export/filterLabel';
 import {
   CalendarToolbar,
@@ -155,6 +156,8 @@ export function TicketRestaurantePage({
   const [calendarDraft, setCalendarDraft] = useState<TicketCalendarDraft>(
     EMPTY_TICKET_CALENDAR_DRAFT,
   );
+  const [calendarFormBaseline, setCalendarFormBaseline] = useState(EMPTY_TICKET_CALENDAR_DRAFT);
+  const calendarEditorId = useId();
   const [personDraft, setPersonDraft] = useState<TicketPersonDraft>(EMPTY_TICKET_PERSON_DRAFT);
   const [editingPersonId, setEditingPersonId] = useState<string | null>(null);
   const [editingCalendarId, setEditingCalendarId] = useState<string | null>(null);
@@ -187,6 +190,15 @@ export function TicketRestaurantePage({
   const peopleFileInputRef = useRef<HTMLInputElement | null>(null);
   const manutencionesFileInputRef = useRef<HTMLInputElement | null>(null);
   const processedNavigationNonceRef = useRef<number | undefined>(undefined);
+
+  const isCalendarFormDirty = JSON.stringify(calendarDraft) !== JSON.stringify(calendarFormBaseline);
+
+  useEffect(() => {
+    setEditorDirty(calendarEditorId, calendarDaysDirty || isCalendarFormDirty, {
+      recoverableOnNavigation: false,
+    });
+    return () => unregisterDirtyEditor(calendarEditorId);
+  }, [calendarDaysDirty, calendarEditorId, isCalendarFormDirty]);
 
   useEffect(() => {
     loadTickets();
@@ -419,7 +431,16 @@ export function TicketRestaurantePage({
 
   const resetForm = () => {
     setCalendarDraft(EMPTY_TICKET_CALENDAR_DRAFT);
+    setCalendarFormBaseline(EMPTY_TICKET_CALENDAR_DRAFT);
     setEditingCalendarId(null);
+  };
+
+  const cancelCalendarEdit = async () => {
+    if (isCalendarFormDirty && !(await confirm(
+      'Se perderán los cambios del formulario de calendario. ¿Descartar cambios?',
+      { title: 'Descartar cambios del calendario', confirmLabel: 'Descartar', cancelLabel: 'Seguir editando', danger: true },
+    ))) return;
+    resetForm();
   };
 
   const saveCalendar = async () => {
@@ -428,7 +449,10 @@ export function TicketRestaurantePage({
     }
 
     if (editingCalendarId) {
-      const result = await updateCalendar(editingCalendarId, calendarDraft);
+      const result = await updateCalendar(editingCalendarId, (current) => ({
+        ...calendarDraft,
+        diasSinTicket: current.diasSinTicket,
+      }));
       if (!result.ok) {
         await alert(result.message ?? 'No se ha podido guardar el calendario.');
         return;
@@ -445,8 +469,18 @@ export function TicketRestaurantePage({
     resetForm();
   };
 
-  const editCalendar = (calendar: TicketCalendar) => {
-    setCalendarDraft(toCalendarDraft(calendar));
+  const editCalendar = async (calendar: TicketCalendar) => {
+    if (editingCalendarId === calendar.id) return;
+    if (isCalendarFormDirty) {
+      const confirmed = await confirm(
+        'Hay datos de calendario sin guardar. Si abre otro formulario, se perderán. ¿Desea continuar?',
+        { title: 'Cambios sin guardar', confirmLabel: 'Cambiar sin guardar', cancelLabel: 'Seguir editando', danger: true },
+      );
+      if (!confirmed) return;
+    }
+    const draft = toCalendarDraft(calendar);
+    setCalendarDraft(draft);
+    setCalendarFormBaseline(draft);
     setEditingCalendarId(calendar.id);
     setSelectedCalendarId(calendar.id);
   };
@@ -532,23 +566,24 @@ export function TicketRestaurantePage({
   };
 
   const handleToggleDay = (fecha: string) => {
-    setCalendarDayDraft((current) => {
-      const next = new Set(current);
-      if (next.has(fecha)) next.delete(fecha);
-      else next.add(fecha);
-      return Array.from(next).sort((first, second) => first.localeCompare(second));
-    });
-    setCalendarDaysDirty(true);
+    if (!selectedCalendar) return;
+    const next = new Set(calendarDayDraft);
+    if (next.has(fecha)) next.delete(fecha);
+    else next.add(fecha);
+
+    const savedDays = selectedCalendar.diasSinTicket;
+    setCalendarDayDraft(Array.from(next).sort());
+    setCalendarDaysDirty(savedDays.length !== next.size || savedDays.some((day) => !next.has(day)));
   };
 
   const saveCalendarDays = async () => {
     if (!selectedCalendar || !calendarDaysDirty || isSavingCalendarDays) return;
 
     setIsSavingCalendarDays(true);
-    const result = await updateCalendar(selectedCalendar.id, {
-      ...toCalendarDraft(selectedCalendar),
+    const result = await updateCalendar(selectedCalendar.id, (current) => ({
+      ...toCalendarDraft(current),
       diasSinTicket: calendarDayDraft,
-    });
+    }));
     setIsSavingCalendarDays(false);
 
     if (!result.ok) {
@@ -1285,9 +1320,9 @@ export function TicketRestaurantePage({
             calendars={visibleCalendars}
             draft={calendarDraft}
             editingCalendarId={editingCalendarId}
-            onCancel={resetForm}
+            onCancel={() => void cancelCalendarEdit()}
             onChange={setCalendarDraft}
-            onEdit={editCalendar}
+            onEdit={(calendar) => void editCalendar(calendar)}
             onRemove={removeCalendarAndPeople}
             onSave={saveCalendar}
             onToggleActive={handleToggleCalendarActive}

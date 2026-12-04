@@ -188,6 +188,8 @@ Este módulo distingue deliberadamente entre **derecho/cálculo**, **ajuste prev
 
 El calendario determina los días teóricos con derecho según las reglas configuradas para la persona/periodo. Un día que no genera derecho teórico no puede volver a descontarse como si previamente hubiese generado un ticket.
 
+- Al salir del módulo se avisa si hay datos o fechas del calendario sin guardar. El usuario puede seguir editando o confirmar que los descarta. Guardar los datos del calendario conserva las fechas ya guardadas.
+
 ### 8.4. Ausencias
 
 - Las ausencias se importan y conservan como registros del proceso.
