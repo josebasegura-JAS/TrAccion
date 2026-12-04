@@ -1,5 +1,5 @@
 import path from 'node:path';
-import { getSqliteStatus } from '../sqlitePersistenceFacade.js';
+import { getSqliteStatus } from '../sqlitePersistence.js';
 
 export type ConditionalJsonRecord = {
   id: string;
@@ -112,8 +112,8 @@ export function validateJsonRecordPayload(
  * Teletrabajo, Vinculograma y Licencias sin sueldo (los tres siguen el mismo
  * patrón: seleccionar plantilla + leerla).
  */
-export function assertDocxPath(filePath: unknown): asserts filePath is string {
-  if (typeof filePath !== 'string' || !path.isAbsolute(filePath) || path.extname(filePath).toLowerCase() !== '.docx') {
+export function assertDocxPath(filePath: string): void {
+  if (path.extname(filePath).toLowerCase() !== '.docx') {
     throw new Error('La ruta configurada debe apuntar a un archivo DOCX.');
   }
 }

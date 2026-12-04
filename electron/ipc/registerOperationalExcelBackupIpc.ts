@@ -1,6 +1,3 @@
-import { getSqliteStatus } from '../sqlitePersistenceFacade.js';
-import { resolveTestOutputDirectory } from '../persistence/testOutputPaths.js';
-import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
@@ -8,7 +5,6 @@ import { publishOperationalExcelBackup } from '../operationalExcelPublication.js
 
 export function registerOperationalExcelBackupIpc(): void {
   ipcMain.handle('operational-backup:select-directory', async (event) => {
-    if (getTraccionEnvironment() === 'test') return resolveTestOutputDirectory(getSqliteStatus(), 'excel', 'operativos');
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options = { properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'> };
     const result = browserWindow
@@ -18,7 +14,6 @@ export function registerOperationalExcelBackupIpc(): void {
   });
 
   ipcMain.handle('operational-backup:save-excel', async (_event, payload: unknown) => {
-    const testing = getTraccionEnvironment() === 'test';
     if (!payload || typeof payload !== 'object') {
       return { ok: false, message: 'Datos inválidos para guardar el Excel automático.', path: null };
     }
@@ -27,7 +22,6 @@ export function registerOperationalExcelBackupIpc(): void {
       fileName?: unknown;
       cleanupPrefix?: unknown;
       buffer?: unknown;
-      manual?: unknown;
     };
     if (
       typeof candidate.directory !== 'string' ||
@@ -37,11 +31,10 @@ export function registerOperationalExcelBackupIpc(): void {
     ) {
       return { ok: false, message: 'Datos inválidos para guardar el Excel automático.', path: null };
     }
-    if (testing && candidate.manual !== true) return { ok: false, path: null, message: 'Excel automático desactivado en PRUEBAS.' };
     try {
-      const directory = testing ? await resolveTestOutputDirectory(getSqliteStatus(), 'excel', 'operativos') : candidate.directory.trim();
+      const directory = candidate.directory.trim();
       if (!directory) return { ok: false, message: 'No hay carpeta configurada para el Excel automático.', path: null };
-      if (!testing) await mkdir(directory, { recursive: true });
+      await mkdir(directory, { recursive: true });
       const safeFileName = path.basename(candidate.fileName);
       const safePrefix = path.basename(candidate.cleanupPrefix);
       if (

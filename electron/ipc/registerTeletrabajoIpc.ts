@@ -1,4 +1,3 @@
-import { assertConfiguredTemplate } from './configuredPathPolicy.js';
 /**
  * Módulo Teletrabajo: solicitudes, puestos, grupos de cobertura, plantilla Word y apertura del Word generado.
  * Extraído de main.ts como parte de la división de registerIpcHandlers()
@@ -23,7 +22,7 @@ import {
   saveTeletrabajoRecordsIfUnchanged,
   saveTeletrabajoPuestoRecordIfUnchanged,
   saveTeletrabajoGrupoCoberturaRecordIfUnchanged,
-} from '../sqlitePersistenceFacade.js';
+} from '../sqlitePersistence.js';
 
 export function registerTeletrabajoIpc(): void {
   ipcMain.handle('teletrabajo-puestos:load-records', () =>
@@ -100,7 +99,6 @@ export function registerTeletrabajoIpc(): void {
   });
   ipcMain.handle('teletrabajo:read-template', async (_event, filePath: string) => {
     assertDocxPath(filePath);
-    await assertConfiguredTemplate(filePath, ["rutaPlantillaTeletrabajo"]);
     const fileBuffer = await readFile(filePath);
     return fileBuffer.buffer.slice(
       fileBuffer.byteOffset,

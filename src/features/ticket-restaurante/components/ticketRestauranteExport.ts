@@ -1,4 +1,3 @@
-import { saveTestDownloadIfNeeded } from '../../../shared/export/testDownload.js';
 import type { ExportColumn } from '../../../shared/export/types';
 import { normalizeTicketEmployeeNumber, splitTicketPersonFullName, getEffectiveTicketPrice, type TicketCalendar, type TicketPerson, type TicketPersonCalculation, type TicketRestaurantAbsence, type TicketRestaurantConfig } from '../domain/ticketRestaurante';
 import type { TicketAbsenceDisplayRow } from './TicketRestauranteAbsencesTable';
@@ -35,17 +34,14 @@ export function exportCsv(
 ): void {
   const csv = [headers, ...rows].map((row) => row.map(formatCsvValue).join(';')).join('\n');
   const blob = new Blob([`\ufeff${csv}`], { type: 'text/csv;charset=utf-8' });
-  void saveTestDownloadIfNeeded(blob, filename).then(saved => {
-    if (saved) return;
-    const url = URL.createObjectURL(blob);
-    const link = document.createElement('a');
-    link.href = url;
-    link.download = filename;
-    document.body.appendChild(link);
-    link.click();
-    link.remove();
-    URL.revokeObjectURL(url);
-  }).catch(error => window.alert(error instanceof Error ? error.message : String(error)));
+  const url = URL.createObjectURL(blob);
+  const link = document.createElement('a');
+  link.href = url;
+  link.download = filename;
+  document.body.appendChild(link);
+  link.click();
+  link.remove();
+  URL.revokeObjectURL(url);
 }
 
 function formatCsvValue(value: string | number): string {
@@ -272,13 +268,9 @@ export async function exportTicketRestaurantLoadWorkbook({
     throw new Error('La exportación “A cargar” no está disponible en este entorno.');
   }
 
-  const eligible = calculationRows.filter(row => !row.excludedFromOrder && row.ticketsFinales > 0);
-  if (!eligible.length) throw new Error('No hay personas con tickets pendientes de cargar.');
-  const missingDni = eligible.filter(row => !row.dni?.trim());
-  if (missingDni.length) throw new Error('Falta el DNI de: ' + missingDni.map(row => `${row.nombreApellidos} (${row.empleado})`).join(', ') + '. Completa estos datos antes de exportar.');
   const monthLabel = String(month).padStart(2, '0');
   const result = await openLoadWorkbook({
-    rows: sortMonthlyCalculationRowsForLoad(eligible).map((row) => ({
+    rows: sortMonthlyCalculationRowsForLoad(calculationRows).map((row) => ({
       nombre: row.nombre,
       apellido1: row.apellido1,
       apellido2: row.apellido2,

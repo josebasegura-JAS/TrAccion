@@ -1,6 +1,3 @@
-import { selectDatedExcelHistory } from './operationalExcelPublication.js';
-import { getTraccionEnvironment } from './persistence/traccionEnvironment.js';
-import { resolveTestOutputDirectory, captureTestPublication } from './persistence/testOutputPaths.js';
 import ExcelJS from 'exceljs';
 import { mkdir, readdir, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -606,10 +603,9 @@ export async function exportOpenTasksWord(
   directoryOverride?: string | null,
   isSnapshotCurrent?: () => Promise<boolean>,
 ): Promise<TaskWordExportResult> {
-  const testing = getTraccionEnvironment() === 'test';
-  const directoryPath = testing
-    ? await resolveTestOutputDirectory((await import('./sqlitePersistenceFacade.js')).getSqliteStatus(), 'excel', 'tareas')
-    : directoryOverride === undefined ? await getOpenTasksWordDirectory() : directoryOverride;
+  const directoryPath = directoryOverride === undefined
+    ? await getOpenTasksWordDirectory()
+    : directoryOverride;
   if (!directoryPath) {
     return {
       ok: true,
@@ -635,10 +631,8 @@ export async function exportOpenTasksWord(
   const legacyWordPath = path.join(directoryPath, 'Tareas abiertas.doc');
   const legacyExcelPath = path.join(directoryPath, 'Tareas abiertas.xlsx');
 
-  let check: (() => Promise<void>) | undefined;
   try {
-    if (testing) check = await captureTestPublication((await import('./sqlitePersistenceFacade.js')).getSqliteStatus, directoryPath, 'excel', 'tareas');
-    else await mkdir(directoryPath, { recursive: true });
+    await mkdir(directoryPath, { recursive: true });
 
     const workbook = new ExcelJS.Workbook();
     workbook.creator = 'TrAccion';
@@ -653,7 +647,6 @@ export async function exportOpenTasksWord(
     addTasksWorksheet(workbook, tasks, generatedAt);
     addTrackingWorksheet(workbook, tasks, generatedAt);
 
-    await check?.();
     await workbook.xlsx.writeFile(tempPath);
     // La publicación se coordina entre equipos sobre SMB. La verificación
     // ocurre después de obtener el bloqueo, justo antes del rename atómico.
@@ -661,27 +654,23 @@ export async function exportOpenTasksWord(
       directoryPath,
       tempPath,
       finalPath,
-      async () => {
-        const current = await (isSnapshotCurrent ?? (async () => true))();
-        await check?.();
-        return current;
-      },
+      isSnapshotCurrent ?? (async () => true),
       async () => {
         // Eliminar espejos anteriores bajo el mismo bloqueo compartido.
-        await check?.();
         const existingFiles = await readdir(directoryPath);
-        const obsoleteExcelFiles = selectDatedExcelHistory(existingFiles, datedFileName, 'Tareas_abiertas_');
+        const obsoleteExcelFiles = existingFiles.filter((name) =>
+          name !== datedFileName &&
+          name.startsWith('Tareas_abiertas_') &&
+          name.toLowerCase().endsWith('.xlsx'),
+        );
         for (const obsoleteFile of obsoleteExcelFiles) {
-          await check?.();
           await unlink(path.join(directoryPath, obsoleteFile)).catch(() => undefined);
         }
-        await check?.();
         await unlink(legacyExcelPath).catch(() => undefined);
-        await check?.();
         await unlink(legacyWordPath).catch(() => undefined);
       },
     );
-    try { await check?.(); await unlink(tempPath); } catch { /* No limpiar un destino que ya no está autorizado. */ }
+    await unlink(tempPath).catch(() => undefined);
     if (publication.stale) {
       return {
         ok: true,
@@ -704,7 +693,7 @@ export async function exportOpenTasksWord(
         `${trackingCount} registros de seguimiento.`,
     };
   } catch (error) {
-    try { await check?.(); await unlink(tempPath); } catch { /* No limpiar un destino que ya no está autorizado. */ }
+    await unlink(tempPath).catch(() => undefined);
     return {
       ok: false,
       path: finalPath,

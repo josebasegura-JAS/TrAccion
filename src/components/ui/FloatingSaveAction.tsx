@@ -43,47 +43,21 @@ function useSelectorVisibility(enabled: boolean, selector: string | undefined): 
       return undefined;
     }
 
-    let target: Element | null = null;
-    let frame: number | null = null;
-    let disposed = false;
-    const intersection = typeof IntersectionObserver === 'undefined' ? null : new IntersectionObserver(entries => {
-      if (disposed) return;
-      const entry = entries.find(item => item.target === target);
-      if (entry) setIsVisible(entry.isIntersecting && entry.intersectionRect.width > 0 && entry.intersectionRect.height > 0);
-    });
     const refresh = () => {
-      frame = null;
-      const next = document.querySelector(selector);
-      if (next !== target) {
-        intersection?.disconnect();
-        target = next;
-        setIsVisible(elementIsVisibleInViewport(target));
-        if (target) intersection?.observe(target);
-      } else if (!intersection) {
-        setIsVisible(elementIsVisibleInViewport(target));
-      }
+      setIsVisible(elementIsVisibleInViewport(document.querySelector(selector)));
     };
-    const schedule = () => {
-      if (frame === null) frame = window.requestAnimationFrame(refresh);
-    };
+
     refresh();
-    // Solo localizar un nuevo objetivo si desaparece el anterior. No medir
-    // geometría por cada mutación de una tabla.
-    const observer = new MutationObserver(() => {
-      if (!target || !target.isConnected) schedule();
-    });
+    window.addEventListener('scroll', refresh, true);
+    window.addEventListener('resize', refresh);
+
+    const observer = new MutationObserver(refresh);
     observer.observe(document.body, { childList: true, subtree: true });
-    if (!intersection) {
-      window.addEventListener('scroll', schedule, true);
-      window.addEventListener('resize', schedule);
-    }
+
     return () => {
-      disposed = true;
-      if (frame !== null) window.cancelAnimationFrame(frame);
-      window.removeEventListener('scroll', schedule, true);
-      window.removeEventListener('resize', schedule);
+      window.removeEventListener('scroll', refresh, true);
+      window.removeEventListener('resize', refresh);
       observer.disconnect();
-      intersection?.disconnect();
     };
   }, [enabled, selector]);
 
@@ -101,11 +75,11 @@ export function FloatingSaveAction({
   onSave,
 }: FloatingSaveActionProps) {
   const pageHeaderActionsVisible = useSelectorVisibility(
-    visible && suppressWhenPageHeaderHasActions,
+    suppressWhenPageHeaderHasActions,
     '[data-page-header-actions="true"]',
   );
   const fixedSaveActionVisible = useSelectorVisibility(
-    visible && Boolean(suppressWhenSelectorVisible),
+    Boolean(suppressWhenSelectorVisible),
     suppressWhenSelectorVisible,
   );
 

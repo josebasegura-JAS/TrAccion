@@ -1,4 +1,3 @@
-import { assertConfiguredTemplate } from './configuredPathPolicy.js';
 /**
  * Módulo Vinculograma, incluyendo selección/lectura de su plantilla Word.
  * Extraído de main.ts como parte de la división de registerIpcHandlers()
@@ -9,7 +8,7 @@ import type { OpenDialogOptions } from 'electron';
 import { readFile } from 'node:fs/promises';
 import { enqueueSqliteIpc } from '../sqliteIpcQueue.js';
 import { assertDocxPath, validateConditionalJsonRecord } from './ipcHelpers.js';
-import { loadVinculogramaRecordsSnapshot, saveVinculogramaRecordIfUnchanged } from '../sqlitePersistenceFacade.js';
+import { loadVinculogramaRecordsSnapshot, saveVinculogramaRecordIfUnchanged } from '../sqlitePersistence.js';
 
 export function registerVinculogramaIpc(): void {
   ipcMain.handle('vinculograma:load-records', () =>
@@ -48,7 +47,6 @@ export function registerVinculogramaIpc(): void {
   });
   ipcMain.handle('vinculograma:read-template', async (_event, filePath: string) => {
     assertDocxPath(filePath);
-    await assertConfiguredTemplate(filePath, ["rutaPlantillaVinculograma"]);
     const fileBuffer = await readFile(filePath);
     return fileBuffer.buffer.slice(
       fileBuffer.byteOffset,

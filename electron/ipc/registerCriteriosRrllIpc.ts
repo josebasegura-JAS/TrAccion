@@ -13,7 +13,7 @@ import {
   saveCriteriosRrllRecordsIfUnchanged,
   saveActaTypeRecordIfUnchanged,
   saveActaTypeRecordsIfUnchanged,
-} from '../sqlitePersistenceFacade.js';
+} from '../sqlitePersistence.js';
 
 export function registerCriteriosRrllIpc(): void {
   ipcMain.handle('criterios-rrll:load-records', () =>

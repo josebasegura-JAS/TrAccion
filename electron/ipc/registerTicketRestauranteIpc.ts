@@ -9,10 +9,10 @@ import { buildTicketRestaurantLoadWorkbook, type TicketRestaurantLoadRow } from 
 import { enqueueSqliteIpc } from '../sqliteIpcQueue.js';
 import {
   removeTicketRestauranteCalendarWithPeopleAtomically,
-} from '../sqlitePersistenceFacade.js';
+} from '../persistence/ticketRestauranteAtomicCalendarRemoval.js';
 import {
   importTicketRestaurantePeopleAtomically,
-} from '../sqlitePersistenceFacade.js';
+} from '../persistence/ticketRestauranteAtomicPeopleImport.js';
 import { validateConditionalJsonRecord, validateConditionalJsonRecordBatch } from './ipcHelpers.js';
 import {
   getSqliteStatus,
@@ -30,7 +30,7 @@ import {
   saveTicketRestauranteConfigRecordIfUnchanged,
   saveTicketRestauranteManutencionRecordIfUnchanged,
   saveTicketRestauranteManutencionRecordsIfUnchanged,
-} from '../sqlitePersistenceFacade.js';
+} from '../sqlitePersistence.js';
 
 export function registerTicketRestauranteIpc(): void {
   ipcMain.handle('ticket-restaurante-calendars:load-records', () =>

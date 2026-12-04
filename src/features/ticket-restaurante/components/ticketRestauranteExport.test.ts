@@ -67,23 +67,4 @@ describe('exportaciones de Ticket Restaurante', () => {
       .rejects.toThrow('Plantilla Excel no disponible');
     expect(calculationRows).toEqual(original);
   });
-  it('excludes zero and excluded loads, including manual rows without DNI', async () => {
-    const openTicketRestaurantLoadWorkbook = vi.fn(async () => ({ ok: true }));
-    Object.defineProperty(window, 'traccion', { configurable: true, value: { openTicketRestaurantLoadWorkbook } });
-    const row = calculateMonthlyTicketOrder(people, [calendar], [], config, 2026, 4).rows[0];
-    const calculationRows = [
-      { ...row, empleado: '1', ticketsFinales: 0, dni: '', manualEntry: true },
-      { ...row, empleado: '2', excludedFromOrder: true, ticketsFinales: 2 },
-      { ...row, empleado: '3', ticketsFinales: 2 },
-    ];
-    await exportTicketRestaurantLoadWorkbook({ calculationRows, config, year: 2026, month: 4 });
-    expect(openTicketRestaurantLoadWorkbook).toHaveBeenCalledWith(expect.objectContaining({ rows: [expect.objectContaining({ ceco: '3' })] }));
-  });
-  it('identifies a manual person missing DNI before invoking Excel', async () => {
-    const openTicketRestaurantLoadWorkbook = vi.fn();
-    Object.defineProperty(window, 'traccion', { configurable: true, value: { openTicketRestaurantLoadWorkbook } });
-    const row = calculateMonthlyTicketOrder(people, [calendar], [], config, 2026, 4).rows[0];
-    await expect(exportTicketRestaurantLoadWorkbook({ calculationRows: [{ ...row, empleado: '99', nombreApellidos: 'Persona manual', dni: '', ticketsFinales: 1, manualEntry: true }], config, year: 2026, month: 4 })).rejects.toThrow('Persona manual (99)');
-    expect(openTicketRestaurantLoadWorkbook).not.toHaveBeenCalled();
-  });
 });

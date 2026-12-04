@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 
-vi.mock('../sqlitePersistenceFacade.js', () => ({
-  getSqliteStatus: () => ({ ready: true, phase: 'active', isDefaultPath: false }),
+vi.mock('../sqlitePersistence.js', () => ({
+  getSqliteStatus: () => ({ available: false }),
 }));
 
 import {
@@ -51,7 +51,6 @@ describe('conditional JSON IPC payload validation', () => {
     if (!result.ok) {
       expect(result.result).toMatchObject({
         ok: false,
-        status: { ready: true, phase: 'active', isDefaultPath: false },
         currentUpdatedAt: null,
         message: 'invalid individual',
       });
@@ -84,7 +83,6 @@ describe('conditional JSON IPC payload validation', () => {
     if (!result.ok) {
       expect(result.result).toMatchObject({
         ok: false,
-        status: { ready: true, phase: 'active', isDefaultPath: false },
         results: [],
         message: 'invalid batch',
       });

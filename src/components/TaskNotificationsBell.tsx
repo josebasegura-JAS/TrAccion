@@ -35,6 +35,8 @@ export function TaskNotificationsBell({
   const [dismissedCreationIds, setDismissedCreationIds] = useState<Set<string>>(() => new Set());
   const [isOpen, setIsOpen] = useState(false);
   const [isCreationBaselineReady, setIsCreationBaselineReady] = useState(false);
+  const announcedAssignmentIds = useRef(new Set<string>());
+  const announcedCreationIds = useRef(new Set<string>());
   const noticeRef = useRef<HTMLDivElement>(null);
 
   const currentResponsible = useMemo(
@@ -74,6 +76,28 @@ export function TaskNotificationsBell({
     initializeTaskCreationNoticeBaseline(windowsUserName);
     setIsCreationBaselineReady(true);
   }, [dbStatus?.ready, windowsUserName]);
+
+  useEffect(() => {
+    if (!dbStatus?.ready || !currentResponsible) return;
+    const newlyAssigned = unseenAssignments.filter(
+      (task) => task.assignmentNoticeId && !announcedAssignmentIds.current.has(task.assignmentNoticeId),
+    );
+    if (newlyAssigned.length === 0) return;
+    newlyAssigned.forEach((task) => announcedAssignmentIds.current.add(task.assignmentNoticeId!));
+    setIsOpen(true);
+  }, [currentResponsible, dbStatus?.ready, unseenAssignments]);
+
+  useEffect(() => {
+    if (dbStatus?.ready && unseenActions.length > 0) setIsOpen(true);
+  }, [dbStatus?.ready, unseenActions.length]);
+
+  useEffect(() => {
+    if (!dbStatus?.ready || !isCreationBaselineReady) return;
+    const newlyCreated = unseenCreations.filter((task) => !announcedCreationIds.current.has(task.id));
+    if (newlyCreated.length === 0) return;
+    newlyCreated.forEach((task) => announcedCreationIds.current.add(task.id));
+    setIsOpen(true);
+  }, [dbStatus?.ready, isCreationBaselineReady, unseenCreations]);
 
   useEffect(() => {
     if (totalNotifications === 0) setIsOpen(false);

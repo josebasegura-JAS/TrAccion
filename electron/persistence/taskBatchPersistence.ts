@@ -150,7 +150,6 @@ export function saveTaskRecordsInTransaction(
 
 export async function saveTaskRecordsAtomically(
   records: AtomicTaskRecord[],
-  onCommitted?: () => void,
 ): Promise<AtomicTaskBatchSaveResult> {
   let currentStatus = getSqliteStatus();
   if (
@@ -190,9 +189,7 @@ export async function saveTaskRecordsAtomically(
     return await batchLockLifecycle.withDatabaseOperationLock(currentStatus.path, async () => {
       const db = openSqliteDatabase(currentStatus.path, { busyTimeoutMs: SQLITE_BUSY_TIMEOUT_MS });
       try {
-        const result = saveTaskRecordsInTransaction(db, records, currentStatus);
-        if (result.ok && result.saved > 0) onCommitted?.();
-        return result;
+        return saveTaskRecordsInTransaction(db, records, currentStatus);
       } finally {
         db.close();
       }

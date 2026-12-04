@@ -1,5 +1,4 @@
 import SqliteDatabase from 'better-sqlite3';
-import { CURRENT_SCHEMA_VERSION } from './schemaMigrations.js';
 import type { Database } from 'better-sqlite3';
 import { mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -32,8 +31,6 @@ function createDatabase() {
       updated_at TEXT NOT NULL,
       deleted_at TEXT
     );
-    CREATE TABLE schema_migrations (version INTEGER PRIMARY KEY, applied_at TEXT NOT NULL);
-    INSERT INTO schema_migrations VALUES (${CURRENT_SCHEMA_VERSION}, '2026-01-01');
     CREATE TABLE app_metadata (
       key TEXT PRIMARY KEY,
       value TEXT NOT NULL,
@@ -202,22 +199,5 @@ describe('removeTicketRestauranteCalendarWithPeopleAtomically', () => {
       check.prepare('SELECT updated_at, deleted_at FROM ticket_restaurante_person_records WHERE id = ?').get('100'),
     ).toEqual({ updated_at: personUpdatedAt, deleted_at: null });
     check.close();
-  });
-});
-
-describe('G2: existing active calendar database', () => {
-  it('rejects future schema without deleting records', async () => {
-    const { db, databasePath } = createDatabase();
-    const stamp = '2026-01-01T10:00:00.000Z';
-    seedRecord(db, 'ticket_restaurante_calendar_records', 'cal-1', stamp);
-    db.prepare('INSERT INTO schema_migrations VALUES (?, ?)').run(CURRENT_SCHEMA_VERSION + 1, 'future');
-    db.close();
-    const result = await removeTicketRestauranteCalendarWithPeopleAtomically(statusFor(databasePath), {
-      calendar: { id: 'cal-1', value: deletedValue('cal-1', '2026-01-02T10:00:00.000Z'), expectedUpdatedAt: stamp }, people: [],
-    });
-    expect(result.ok).toBe(false);
-    expect(result.message).toContain('Actualiza TrAcción');
-    const check = new SqliteDatabase(databasePath, { readonly: true });
-    try { expect(check.prepare('SELECT deleted_at FROM ticket_restaurante_calendar_records').get()).toEqual({ deleted_at: null }); } finally { check.close(); }
   });
 });

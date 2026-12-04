@@ -1,4 +1,3 @@
-import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 /**
  * Módulo Especiales: destinatarios, creación de borrador de Outlook y parseo de .msg.
  * Extraído de main.ts como parte de la división de registerIpcHandlers()
@@ -9,7 +8,7 @@ import { enqueueSqliteIpc } from '../sqliteIpcQueue.js';
 import { createOutlookDraftCompat } from '../outlookDraftCompat.js';
 import { normalizeOutlookMsgPayload, parseOutlookMsgBuffer } from '../msgParser.js';
 import { validateConditionalJsonRecord } from './ipcHelpers.js';
-import { loadEspecialesRecipientRecordsSnapshot, saveEspecialesRecipientRecordIfUnchanged } from '../sqlitePersistenceFacade.js';
+import { loadEspecialesRecipientRecordsSnapshot, saveEspecialesRecipientRecordIfUnchanged } from '../sqlitePersistence.js';
 
 export function registerEspecialesIpc(): void {
   ipcMain.handle('especiales:load-recipient-records', () =>
@@ -30,7 +29,7 @@ export function registerEspecialesIpc(): void {
     );
   });
   ipcMain.handle('especiales:create-outlook-draft', async (_event, payload: unknown) =>
-    getTraccionEnvironment() === 'test' ? { ok: false, message: 'Outlook real desactivado en PRUEBAS.' } : createOutlookDraftCompat(payload),
+    createOutlookDraftCompat(payload),
   );
   ipcMain.handle('msg:parseOutlookMsg', async (_event, payload: unknown) => {
     try {

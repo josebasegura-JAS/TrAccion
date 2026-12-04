@@ -1,11 +1,8 @@
-import { resolveTestOutputDirectory } from '../persistence/testOutputPaths.js';
-import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 import { BrowserWindow, dialog, ipcMain } from 'electron';
-import { mkdir, readdir, unlink } from 'node:fs/promises';
-import { assertExcelFileName, publishLotteryExcel, selectLotteryExcelHistory } from '../operationalExcelPublication.js';
+import { copyFile, mkdir, readdir, unlink, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import { enqueueSqliteIpc } from '../sqliteIpcQueue.js';
-import { getSqliteStatus, loadLoteriaRecordsSnapshot, saveLoteriaSnapshotIfUnchanged } from '../sqlitePersistenceFacade.js';
+import { getSqliteStatus, loadLoteriaRecordsSnapshot, saveLoteriaSnapshotIfUnchanged } from '../sqlitePersistence.js';
 
 
 function resolveCampaignDirectory(template: string, year: number): string {
@@ -57,7 +54,6 @@ export function registerLoteriaIpc(): void {
   });
 
   ipcMain.handle('loteria:select-export-directory', async (event) => {
-    if (getTraccionEnvironment() === 'test') return resolveTestOutputDirectory(getSqliteStatus(), 'excel', 'loteria');
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options = { properties: ['openDirectory', 'createDirectory'] as Array<'openDirectory' | 'createDirectory'> };
     const result = browserWindow
@@ -67,7 +63,6 @@ export function registerLoteriaIpc(): void {
   });
 
   ipcMain.handle('loteria:save-campaign-excel', async (_event, payload: unknown) => {
-    if (getTraccionEnvironment() === 'test') return { ok: true, path: null, message: 'Excel automático desactivado en PRUEBAS.' };
     if (!payload || typeof payload !== 'object') {
       return { ok: false, message: 'Datos inválidos para guardar el Excel de Lotería.', path: null };
     }
@@ -81,22 +76,33 @@ export function registerLoteriaIpc(): void {
       return { ok: false, message: 'Datos inválidos para guardar el Excel de Lotería.', path: null };
     }
     try {
-      assertExcelFileName(candidate.fileName);
-      if (candidate.buffer.byteLength === 0) throw new Error('Contenido Excel vacío.');
       const directory = resolveCampaignDirectory(candidate.directoryTemplate, candidate.year);
       await mkdir(directory, { recursive: true });
-      const safeFileName = candidate.fileName;
-      const filePath = await publishLotteryExcel(directory, safeFileName, Buffer.from(candidate.buffer));
+      const safeFileName = path.basename(candidate.fileName);
+      const filePath = path.join(directory, safeFileName);
+      const tempPath = path.join(
+        directory,
+        `.Loteria_${candidate.year}.${process.pid}.${Date.now()}.tmp.xlsx`,
+      );
+      await writeFile(tempPath, Buffer.from(candidate.buffer));
+      try {
+        await copyFile(tempPath, filePath);
+      } finally {
+        await unlink(tempPath).catch(() => undefined);
+      }
 
       // Lotería mantiene un único Excel espejo por campaña. El nombre refleja la
       // fecha de la última actualización; al cambiar de día se elimina el anterior.
-      try {
-        const existingFiles = await readdir(directory);
-        for (const obsoleteFile of selectLotteryExcelHistory(existingFiles, safeFileName, candidate.year)) {
-          await unlink(path.join(directory, obsoleteFile)).catch(() => undefined);
-        }
-      } catch (error) {
-        console.warn('No se ha podido limpiar el histórico de Lotería.', error);
+      const campaignPrefix = `Loteria_${candidate.year}_`;
+      const legacyFileName = `Loteria_${candidate.year}.xlsx`;
+      const existingFiles = await readdir(directory);
+      const obsoleteFiles = existingFiles.filter((name) =>
+        name !== safeFileName &&
+        (name === legacyFileName ||
+          (name.startsWith(campaignPrefix) && name.toLowerCase().endsWith('.xlsx'))),
+      );
+      for (const obsoleteFile of obsoleteFiles) {
+        await unlink(path.join(directory, obsoleteFile)).catch(() => undefined);
       }
 
       return { ok: true, message: `Excel actualizado en ${filePath}.`, path: filePath };

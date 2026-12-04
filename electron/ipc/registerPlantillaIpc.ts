@@ -13,7 +13,7 @@ import {
   saveEmployeeRecordIfUnchanged,
   saveEmployeeRecordsIfUnchanged,
   saveJobPositionTranslationRecordIfUnchanged,
-} from '../sqlitePersistenceFacade.js';
+} from '../sqlitePersistence.js';
 
 export function registerPlantillaIpc(): void {
   ipcMain.handle('plantilla:load-records', () =>
