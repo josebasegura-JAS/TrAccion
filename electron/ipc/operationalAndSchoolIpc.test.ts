@@ -1,4 +1,4 @@
-import { mkdtempSync, rmSync } from 'node:fs';
+import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -14,7 +14,10 @@ vi.mock('electron', () => ({
   BrowserWindow: { fromWebContents: () => null },
   dialog: { showOpenDialog: mocks.dialog },
 }));
-vi.mock('../operationalExcelPublication.js', () => ({ publishOperationalExcelBackup: mocks.publish }));
+vi.mock('../operationalExcelPublication.js', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('../operationalExcelPublication.js')>();
+  return { ...actual, publishOperationalExcelBackup: mocks.publish };
+});
 vi.mock('node:child_process', () => ({ spawn: mocks.spawn }));
 
 import { registerOperationalExcelBackupIpc } from './registerOperationalExcelBackupIpc.js';
@@ -49,9 +52,20 @@ describe('IPC publicación Excel', () => {
   it.each([
     { fileName: '../report.xlsx' }, { fileName: 'report.exe' }, { fileName: '.hidden.xlsx' },
     { cleanupPrefix: '../report' }, { cleanupPrefix: '' }, { buffer: new ArrayBuffer(0) }, { directory: ' ' },
+    { fileName: 'CON.xlsx' }, { fileName: 'report.xlsx:stream' }, { fileName: 'report.xlsx ' },
   ])('rechaza nombres, rutas o contenido inválidos: %o', async (patch) => {
     expect(await invoke('operational-backup:save-excel', { ...validPayload(), ...patch })).toMatchObject({ ok: false, path: null });
     expect(mocks.publish).not.toHaveBeenCalled();
+  });
+  it('rechaza la publicación desde PRUEBAS antes de crear carpetas o llamar al publicador', async () => {
+    const originalArgv = process.argv;
+    process.argv = [...originalArgv.filter(arg => !arg.startsWith('--traccion-env')), '--traccion-env=test'];
+    try {
+      const target = path.join(directory, 'no-crear');
+      expect(await invoke('operational-backup:save-excel', { ...validPayload(), directory: target })).toMatchObject({ ok: false, path: null, message: expect.stringContaining('PRUEBAS') });
+      expect(mocks.publish).not.toHaveBeenCalled();
+      expect(existsSync(target)).toBe(false);
+    } finally { process.argv = originalArgv; }
   });
   it('transmite el nombre y los bytes al publicador', async () => {
     expect(await invoke('operational-backup:save-excel', validPayload())).toMatchObject({ ok: true, path: 'published.xlsx' });
