@@ -46,6 +46,7 @@ function ProcessStep({
   onClick,
   reviewed,
   onReviewChange,
+  reviewDisabled = false,
 }: {
   number: number;
   title: string;
@@ -53,6 +54,7 @@ function ProcessStep({
   state: StepState;
   onClick: () => void;
   reviewed?: boolean;
+  reviewDisabled?: boolean;
   onReviewChange?: (checked: boolean) => void;
 }) {
   return (
@@ -67,7 +69,7 @@ function ProcessStep({
       )}
       onClick={onClick}
       onKeyDown={(event) => {
-        if (event.key === 'Enter' || event.key === ' ') {
+        if (event.target === event.currentTarget && (event.key === 'Enter' || event.key === ' ')) {
           event.preventDefault();
           onClick();
         }
@@ -98,6 +100,7 @@ function ProcessStep({
             <input
               aria-label={`Marcar ${title} como revisado`}
               checked={Boolean(reviewed)}
+              disabled={reviewDisabled}
               className="h-3.5 w-3.5 accent-emerald-500"
               onChange={(event) => onReviewChange(event.target.checked)}
               type="checkbox"
@@ -123,6 +126,9 @@ export interface TicketRestauranteWorkflowProps {
   absencesReviewed: boolean;
   manutencionesReviewed: boolean;
   manualDebtsReviewed: boolean;
+  reviewBusy?: boolean;
+  absencesReviewBlocked?: boolean;
+  manutencionesReviewBlocked?: boolean;
   effectiveTicketPrice: number;
   calculation: TicketMonthCalculation;
   orderedTickets?: number;
@@ -157,6 +163,9 @@ export function TicketRestauranteWorkflow({
   absencesReviewed,
   manutencionesReviewed,
   manualDebtsReviewed,
+  reviewBusy = false,
+  absencesReviewBlocked = false,
+  manutencionesReviewBlocked = false,
   effectiveTicketPrice,
   calculation,
   orderedTickets,
@@ -327,6 +336,7 @@ export function TicketRestauranteWorkflow({
             onClick={absenceCount > 0 ? onOpenAbsences : onImportAbsences}
             state={absencesReviewed ? 'done' : baseReady ? 'current' : 'pending'}
             reviewed={absencesReviewed}
+            reviewDisabled={reviewBusy || (!absencesReviewed && absencesReviewBlocked)}
             onReviewChange={(checked) => onReviewChange('absencesReviewed', checked)}
             title={`Ausencias · ${absencePeriodLabel}`}
           />
@@ -336,6 +346,7 @@ export function TicketRestauranteWorkflow({
             onClick={manutencionCount > 0 ? onOpenManutenciones : onImportManutenciones}
             state={manutencionesReviewed ? 'done' : absencesReviewed ? 'current' : 'pending'}
             reviewed={manutencionesReviewed}
+            reviewDisabled={reviewBusy || (!manutencionesReviewed && manutencionesReviewBlocked)}
             onReviewChange={(checked) => onReviewChange('manutencionesReviewed', checked)}
             title="Manutenciones"
           />
@@ -345,6 +356,7 @@ export function TicketRestauranteWorkflow({
             onClick={onOpenManualDebt}
             state={manualDebtsReviewed ? 'done' : monthlyInputsReviewed ? 'current' : 'pending'}
             reviewed={manualDebtsReviewed}
+            reviewDisabled={reviewBusy}
             onReviewChange={(checked) => onReviewChange('manualDebtsReviewed', checked)}
             title="Deudas y ajustes"
           />

@@ -8,7 +8,7 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
   {
     title: 'Dónde está cada actuación',
     items: [
-      'Gestión mensual abre el resumen del pedido, con los pasos de preparación, revisión de ausencias, manutenciones y deudas, y el acceso al pedido mensual. Desde sus paneles se puede volver al resumen con el botón Gestión mensual.',
+      'Gestión mensual abre el resumen del pedido, con los pasos de preparación, revisión de ausencias, manutenciones y deudas, y el acceso al pedido mensual. Cada listado permite marcar la revisión del pedido y pasar al siguiente paso sin volver al resumen. Si consultas otro mes, vuelve al periodo de revisión para marcarlo. Los borradores de importación deben resolverse antes de marcar la revisión.',
       'Consultas e histórico reúne Cotización y Balance anual. Cotización conserva su periodo independiente; consultar un periodo no modifica el pedido.',
       'Configuración reúne Personas (incluida la importación), Calendarios, Tipos de ausencia, Precio del ticket y Reglas de cálculo.',
     ],

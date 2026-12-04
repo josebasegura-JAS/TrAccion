@@ -21,8 +21,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 05 | Contratos funcionales y UX | integrada | [#638](https://github.com/josebasegura-JAS/TrAccion/pull/638) | `5ddadba35d9c3bf52be450680ca2bd3dda169f03` |
 | 06 | Patrones de pantalla y componentes | integrada | [#639](https://github.com/josebasegura-JAS/TrAccion/pull/639) | `3534efc0773ac2711de00410ee29ab5979a02ab5` |
 | 07 | Feedback y estados | integrada | [#640](https://github.com/josebasegura-JAS/TrAccion/pull/640) | `6ade562e4478bc6518cc9cf8dfdb883082e77233` |
-| 08 | Ticket Restaurante · reorganización principal | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/08-ticket-navegacion) | — |
-| 09 | Ticket Restaurante · integración de entradas | pendiente | — | — |
+| 08 | Ticket Restaurante · reorganización principal | integrada | [#641](https://github.com/josebasegura-JAS/TrAccion/pull/641) | `166d94d7dfeda07e77869f00088b1311304923f3` |
+| 09 | Ticket Restaurante · integración de entradas | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/09-ticket-entradas) | — |
 | 10 | Ticket Restaurante · gestión por excepciones y pedido | pendiente | — | — |
 | 11 | Lotería | pendiente | — | — |
 | 12 | Teletrabajo | pendiente | — | — |
@@ -97,3 +97,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Se prioriza la siguiente actuación tras el selector de periodo. Se retiran accesos repetidos y métricas duplicadas; las herramientas de configuración, importación de personas, cotización y balance siguen accesibles en sus paneles.
 - Se mantienen los periodos, controles de revisión, formularios, cálculos, exportaciones, locks, confirmaciones, datos y snapshots. Las vistas de consulta siguen independientes. Se adapta la ayuda y los accesos de las pruebas E2E sin eliminar aserciones; se añaden pruebas unitarias de navegación.
 - Revisión estática realizada; pendiente GitHub Actions y comprobación visual en Windows. Siguiente actuación: integración de entradas mensuales (09).
+- PR #641 integrada tras corregir dos opciones de Testing Library y una importación sin uso. [Validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47336124031).
+
+## 09 · Ticket Restaurante: integración de entradas
+
+- Ausencias, manutenciones y deudas muestran el mes del pedido y el periodo de revisión correspondiente. Se puede marcar la revisión desde su listado y continuar al siguiente panel sin regresar al resumen. Consultar otro mes no permite marcar por error la revisión del pedido; hay una acción de retorno al periodo correspondiente.
+- Los accesos de navegación mensual usan el contexto del pedido. Se mantiene la consulta independiente de otros meses y la cotización. El borrador pendiente de manutenciones conserva su periodo al entrar y puede descartarse mediante confirmación, sin tocar registros guardados.
+- Las marcas siguen siendo decisiones explícitas, no consecuencias de importar o de no tener registros. Se bloquea marcar como revisada una entrada con importación o borrador pendiente, y se evita repetir una escritura de revisión mientras está guardando. La importación de ausencias conserva la ayuda de origen del fichero.
+- Se añaden casos unitarios y se amplía la regresión Electron de periodos para verificar retorno y revisión en SQLite ficticia. No se modifican cálculos, formatos, motor SQLite ni reglas de persistencia. Revisión estática realizada; pendientes GitHub Actions y verificación visual en Windows. Siguiente: UX 10.
