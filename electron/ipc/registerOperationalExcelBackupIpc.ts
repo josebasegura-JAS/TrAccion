@@ -1,7 +1,8 @@
 import { BrowserWindow, dialog, ipcMain } from 'electron';
 import { mkdir } from 'node:fs/promises';
 import path from 'node:path';
-import { publishOperationalExcelBackup } from '../operationalExcelPublication.js';
+import { assertExcelFileName, publishOperationalExcelBackup } from '../operationalExcelPublication.js';
+import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 
 export function registerOperationalExcelBackupIpc(): void {
   ipcMain.handle('operational-backup:select-directory', async (event) => {
@@ -14,6 +15,7 @@ export function registerOperationalExcelBackupIpc(): void {
   });
 
   ipcMain.handle('operational-backup:save-excel', async (_event, payload: unknown) => {
+    if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Excel espejo desactivado en PRUEBAS.', path: null };
     if (!payload || typeof payload !== 'object') {
       return { ok: false, message: 'Datos inválidos para guardar el Excel automático.', path: null };
     }
@@ -34,7 +36,6 @@ export function registerOperationalExcelBackupIpc(): void {
     try {
       const directory = candidate.directory.trim();
       if (!directory) return { ok: false, message: 'No hay carpeta configurada para el Excel automático.', path: null };
-      await mkdir(directory, { recursive: true });
       const safeFileName = path.basename(candidate.fileName);
       const safePrefix = path.basename(candidate.cleanupPrefix);
       if (
@@ -47,6 +48,9 @@ export function registerOperationalExcelBackupIpc(): void {
       ) {
         return { ok: false, message: 'Nombre o contenido del respaldo Excel no válido.', path: null };
       }
+
+      assertExcelFileName(safeFileName);
+      await mkdir(directory, { recursive: true });
 
       // El temporal se escribe en la carpeta de destino y se publica con
       // rename. No se vuelve a sobrescribir un Excel existente con copyFile.

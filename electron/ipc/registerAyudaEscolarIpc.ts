@@ -1,3 +1,4 @@
+import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 import { BrowserWindow, dialog, ipcMain, type OpenDialogOptions } from 'electron';
 import { spawn } from 'node:child_process';
 import { mkdir, rm, writeFile } from 'node:fs/promises';
@@ -169,6 +170,7 @@ async function withTemporaryMsg(
 }
 
 async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): Promise<SchoolHelpResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Outlook real desactivado en PRUEBAS (Ayuda escolar).' };
   if (process.platform !== 'win32') return { ok: false, message: 'La lectura de Outlook solo está disponible en Windows.' };
   if (!isArrayBufferLike(buffer)) return { ok: false, message: 'El contenido del correo no es válido.' };
   try {
@@ -199,6 +201,7 @@ async function inspectSchoolHelpMessage(fileName: string, buffer: ArrayBuffer): 
 }
 
 async function archiveSchoolHelpMessage(payload: SchoolHelpArchivePayload): Promise<SchoolHelpResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Archivado mediante Outlook real desactivado en PRUEBAS (Ayuda escolar).' };
   if (process.platform !== 'win32') return { ok: false, message: 'El archivado de Outlook solo está disponible en Windows.' };
   if (!payload || typeof payload.fileName !== 'string' || !isArrayBufferLike(payload.buffer) || typeof payload.basePath !== 'string' || typeof payload.employeeName !== 'string') {
     return { ok: false, message: 'Datos de archivado no válidos.' };
