@@ -38,6 +38,7 @@ import { ModalDatabaseStatus } from '../../../components/ModalDatabaseStatus';
 import { ActionButton } from '../../../components/ui/ActionButton';
 import { FieldLabel, Input } from '../../../components/ui/Field';
 import { PageHeader } from '../../../components/ui/PageHeader';
+import { Toolbar } from '../../../components/ui/Toolbar';
 import { ModalBody, ModalFooter, ModalHeader, ModalShell, ModalTitle } from '../../../components/ui/ModalShell';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { SearchField } from '../../../components/ui/SearchField';
@@ -1075,31 +1076,35 @@ export function VinculogramaPage() {
         </article>
       </div>
 
-      <div className="rounded-2xl border border-metro-border/80 bg-metro-surface/85 p-3 shadow-[0_12px_30px_rgba(2,8,23,0.18)]">
-        <div className="flex flex-wrap items-center gap-2">
-          <SearchField
-            onChange={(event) => setQuery(event.target.value)}
-            onClear={() => setQuery('')}
-            placeholder="Buscar por empleado, nombre o persona vinculada..."
-            value={query}
-            wrapperClassName="min-w-[300px] flex-1"
-          />
-          {activeView === 'history' && (
-            <FilterSelect
-              aria-label="Filtrar histórico por estado"
-              onChange={(event) =>
-                setStatusFilter(event.target.value as 'todos' | 'Vencido' | 'Revocado')
-              }
-              options={[
-                { label: 'Todo el histórico', value: 'todos' },
-                { label: 'Vencidos', value: 'Vencido' },
-                { label: 'Revocados', value: 'Revocado' },
-              ]}
-              value={statusFilter}
-              wrapperClassName="w-52"
+      <Toolbar
+        filters={
+          <>
+            <SearchField
+              onChange={(event) => setQuery(event.target.value)}
+              onClear={() => setQuery('')}
+              placeholder="Buscar por empleado, nombre o persona vinculada..."
+              value={query}
+              wrapperClassName="min-w-[300px] flex-1"
             />
-          )}
-          <div className="ml-auto flex flex-wrap items-center gap-2">
+            {activeView === 'history' && (
+              <FilterSelect
+                aria-label="Filtrar histórico por estado"
+                onChange={(event) =>
+                  setStatusFilter(event.target.value as 'todos' | 'Vencido' | 'Revocado')
+                }
+                options={[
+                  { label: 'Todo el histórico', value: 'todos' },
+                  { label: 'Vencidos', value: 'Vencido' },
+                  { label: 'Revocados', value: 'Revocado' },
+                ]}
+                value={statusFilter}
+                wrapperClassName="w-52"
+              />
+            )}
+          </>
+        }
+        actions={
+          <>
             <ActionButton
               variant="word"
               iconOnly={false}
@@ -1111,9 +1116,9 @@ export function VinculogramaPage() {
             <ActionButton variant="add" iconOnly={false} onClick={openCreateModal} size="sm">
               Nuevo vínculo
             </ActionButton>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
 
       <ActiveFilterChips filters={activeFilterChips} onClearAll={clearActiveFilters} />
 
