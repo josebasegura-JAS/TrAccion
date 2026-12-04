@@ -5,7 +5,7 @@ import { TicketRestauranteSubviewNav, type TicketRestauranteSubview } from './Ti
 describe('navegación de Ticket Restaurante', () => {
   afterEach(cleanup);
 
-  const button = (name: string) => within(screen.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' })).getByRole('button', { name, exact: true });
+  const button = (name: string) => within(screen.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' })).getByRole('button', { name });
 
   it('muestra solo las tres áreas en el resumen y permite abrir cada una', () => {
     const onChange = vi.fn();
@@ -27,7 +27,7 @@ describe('navegación de Ticket Restaurante', () => {
     const onChange = vi.fn();
     render(<TicketRestauranteSubviewNav activeSubview={activeSubview} onChange={onChange} onOpenPrice={vi.fn()} onOpenRules={vi.fn()} />);
     expect(button(label)).toHaveAttribute('aria-current', 'page');
-    expect(screen.queryByRole('button', { name: 'Cotización', exact: true })).not.toBeInTheDocument();
+    expect(screen.queryByRole('button', { name: 'Cotización' })).not.toBeInTheDocument();
     fireEvent.click(button('Resumen mensual'));
     expect(onChange).toHaveBeenLastCalledWith(null);
     fireEvent.click(button('Gestión mensual'));
