@@ -232,7 +232,7 @@ def gui():
                 root.clipboard_append(str(Path(message).parent))
                 messagebox.showinfo("Base de PRUEBAS preparada", message +
                     "\n\nLa ruta de la carpeta se ha copiado al portapapeles. "
-                    "Abre TrAcción con --traccion-env=test y vincúlala desde Ajustes; si ya había otra base test vinculada, sigue la guía.")
+                    "Abre TrAcción con --traccion-env=test, selecciona la nueva carpeta desde Ajustes y confirma Vincular PRUEBAS.")
             else:
                 messagebox.showerror("No se pudo clonar", message)
         Thread(target=work, daemon=False).start()

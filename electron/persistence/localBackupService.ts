@@ -1,3 +1,4 @@
+import { getTraccionEnvironment } from './traccionEnvironment.js';
 import { copyFile, mkdir, readFile, readdir, stat, writeFile } from 'node:fs/promises';
 import path from 'node:path';
 import type { Database } from 'better-sqlite3';
@@ -11,6 +12,8 @@ import {
   resolveLocalBackupReference,
 } from './backupReference.js';
 import {
+  assertTestBackupDirectory,
+  assertTestBackupFile,
   backupSqliteDatabase,
   backupTimestampForFileName,
   getLocalBackupDatabasePath,
@@ -180,6 +183,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
 
     const startedAt = Date.now();
     const backupDirectory = getLocalBackupDirectory();
+    await assertTestBackupDirectory(backupDirectory);
     await mkdir(backupDirectory, { recursive: true });
 
     // PR8B: compartir la misma cola exclusiva por ruta que las escrituras
@@ -225,8 +229,10 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
 
           const shouldRotateBackup = await shouldCreateRotatedLocalBackup(reason);
 
+          await assertTestBackupFile(getLocalBackupJsonPath());
           await writeFile(getLocalBackupJsonPath(), serializedPayload, 'utf8');
           if (shouldRotateBackup) {
+            await assertTestBackupFile(getRotatedLocalBackupJsonPath(backupTimestamp));
             await writeFile(getRotatedLocalBackupJsonPath(backupTimestamp), serializedPayload, 'utf8');
           }
           await pruneRotatedLocalBackups('json');
@@ -236,12 +242,15 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
           try {
             await backupSqliteDatabase(currentDatabase, currentStatus.path, liveSnapshotPath);
             if (shouldRotateBackup) {
+              await assertTestBackupFile(getRotatedLocalBackupDatabasePath(backupTimestamp));
               await copyFile(liveSnapshotPath, getRotatedLocalBackupDatabasePath(backupTimestamp));
             }
             await pruneRotatedLocalBackups('sqlite');
           } catch (error) {
             coreSqliteBackupOk = false;
             console.warn('No se ha podido copiar la base SQLite activa al respaldo local.', error);
+            // No publicar ni podar respaldos derivados de una instantánea fallida.
+            return false;
           }
 
           try {
@@ -264,7 +273,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
           }
 
           try {
-            const secondaryDir = (await readDatabasePreferences()).secondaryBackupDirectoryPath;
+            const secondaryDir = getTraccionEnvironment() === 'test' ? null : (await readDatabasePreferences()).secondaryBackupDirectoryPath;
             if (secondaryDir) {
               await mkdir(secondaryDir, { recursive: true });
               await writeFile(path.join(secondaryDir, LOCAL_BACKUP_JSON_FILE_NAME), serializedPayload, 'utf8');
@@ -293,6 +302,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
                 databaseMtimeMs: source.mtimeMs,
                 databaseCtimeMs: source.ctimeMs,
               };
+              await assertTestBackupFile(sharedMarkerPath);
               await writeFile(sharedMarkerPath, JSON.stringify(marker), 'utf8');
             } catch (error) {
               console.warn('No se ha podido publicar la coordinación de copias SQLite; el siguiente equipo hará su propia copia.', error);
@@ -397,6 +407,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     }
 
     const backupDirectory = getLocalShutdownBackupDirectory();
+    await assertTestBackupDirectory(backupDirectory);
     await mkdir(backupDirectory, { recursive: true });
 
     // PR8B: compartir la misma cola exclusiva por ruta que las escrituras
@@ -437,6 +448,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
           // sobre la misma conexión. El JSON puede escribirse en paralelo.
           const jsonTask = (async () => {
             const startedAt = Date.now();
+            await assertTestBackupFile(getShutdownLocalBackupJsonPath(backupTimestamp));
             await writeFile(getShutdownLocalBackupJsonPath(backupTimestamp), serializedPayload, 'utf8');
             await pruneShutdownLocalBackups('json');
             return Date.now() - startedAt;
@@ -556,7 +568,10 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
     const revision = backupRevision;
     const ok = await writeLocalBackupArtifacts('manual-backup', true);
     if (ok) backedUpRevision = Math.max(backedUpRevision, revision);
-    else schedulePendingBackup();
+    else {
+      schedulePendingBackup();
+      throw new Error('No se ha podido completar la copia SQLite manual.');
+    }
   };
 
   const listLocalBackups = async (): Promise<LocalBackupEntry[]> => {
@@ -633,6 +648,7 @@ export function createLocalBackupService(dependencies: LocalBackupServiceDepende
 
   const restoreLocalBackup = async (fileName: string): Promise<RestoreLocalBackupResult> => {
     const currentStatus = dependencies.getStatus();
+    if (getTraccionEnvironment() === 'test') return { ok: false, status: currentStatus, message: 'Restauración desactivada en PRUEBAS.' };
     const backupReference = resolveLocalBackupReference(
       fileName,
       getLocalBackupDirectory(),

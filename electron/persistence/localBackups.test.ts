@@ -1,5 +1,5 @@
 import Database from 'better-sqlite3';
-import { mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { linkSync, symlinkSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -23,6 +23,8 @@ vi.mock('electron', () => ({
 }));
 
 const {
+  assertTestBackupDirectory,
+  assertTestBackupFile,
   backupSqliteDatabase,
   backupTimestampForFileName,
   getDailyLocalBackupDatabasePath,
@@ -73,6 +75,66 @@ describe('localBackups', () => {
 
   afterEach(() => {
     rmSync(userDataDir, { recursive: true, force: true });
+  });
+
+  describe('protecciones físicas de PRUEBAS', () => {
+    let originalArgs: string[];
+    beforeEach(() => {
+      originalArgs = process.argv;
+      process.argv = [...originalArgs.filter(arg => !arg.startsWith('--traccion-env')), '--traccion-env=test'];
+    });
+    afterEach(() => { process.argv = originalArgs; });
+
+    it('admite directorios existentes o nuevos y archivos regulares o inexistentes', async () => {
+      const root = await import('node:fs/promises').then(fs => fs.realpath(userDataDir));
+      const dir = path.join(root, 'nuevo', 'sub');
+      await expect(assertTestBackupDirectory(dir)).resolves.toBeUndefined();
+      mkdirSync(dir, { recursive: true });
+      await expect(assertTestBackupDirectory(dir)).resolves.toBeUndefined();
+      const file = path.join(dir, 'backup.sqlite');
+      await expect(assertTestBackupFile(file)).resolves.toBeUndefined();
+      writeFileSync(file, 'original');
+      await expect(assertTestBackupFile(file)).resolves.toBeUndefined();
+      await expect(assertTestBackupDirectory(file)).rejects.toThrow('PRUEBAS');
+      await expect(assertTestBackupFile(dir)).rejects.toThrow('PRUEBAS');
+    });
+
+    it('rechaza junctions, incluso en ancestros, y enlaces físicos sin tocar el original', async () => {
+      const root = await import('node:fs/promises').then(fs => fs.realpath(userDataDir));
+      const prod = path.join(root, 'prod');
+      mkdirSync(prod);
+      const sentinel = path.join(prod, 'sentinel.sqlite');
+      writeFileSync(sentinel, 'intacto');
+      const redirect = path.join(root, 'redirect');
+      symlinkSync(prod, redirect, 'junction');
+      await expect(assertTestBackupDirectory(redirect)).rejects.toThrow('PRUEBAS');
+      await expect(assertTestBackupDirectory(path.join(redirect, 'missing'))).rejects.toThrow('PRUEBAS');
+      const alias = path.join(root, 'alias.sqlite');
+      linkSync(sentinel, alias);
+      await expect(assertTestBackupFile(alias)).rejects.toThrow('PRUEBAS');
+      expect(readFileSync(sentinel, 'utf8')).toBe('intacto');
+    });
+
+    it('ignora directorio diario externo y publica solo en el perfil propio', async () => {
+      const root = await import('node:fs/promises').then(fs => fs.realpath(userDataDir));
+      userDataDir = root;
+      const source = path.join(root, 'traccion.sqlite');
+      writeFileSync(source, 'snapshot');
+      const prefs = { ...DEFAULT_PREFERENCES, dailyLocalBackupDirectoryPath: path.join(root, 'prod') };
+      expect(await getDailyLocalBackupDirectory(prefs)).toBe(path.join(root, 'sqlite-daily-backup'));
+      await writeDailyLocalBackup(source, prefs, weekdayNameForTest);
+      expect(readFileSync(getDailyLocalBackupDatabasePath(await getDailyLocalBackupDirectory(prefs), weekdayNameForTest(new Date())), 'utf8')).toBe('snapshot');
+      await writeSharedSqliteBackup(source, '2026-12-04', source);
+      expect(readFileSync(getSharedSqliteBackupPath(source, '2026-12-04'), 'utf8')).toBe('snapshot');
+    });
+
+    it('propaga errores de acceso distintos de ENOENT', async () => {
+      const root = await import('node:fs/promises').then(fs => fs.realpath(userDataDir));
+      const file = path.join(root, 'regular');
+      writeFileSync(file, 'x');
+      await expect(assertTestBackupDirectory(path.join(file, 'child'))).rejects.toThrow();
+      await expect(assertTestBackupFile(path.join(file, 'child'))).rejects.toThrow();
+    });
   });
 
   it('backupSqliteDatabase usa la Online Backup API cuando está disponible', async () => {
