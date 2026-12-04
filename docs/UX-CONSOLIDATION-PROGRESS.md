@@ -17,8 +17,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 01 | Ticket Restaurante · periodos de revisión | integrada | [#634](https://github.com/josebasegura-JAS/TrAccion/pull/634) | `fc2a2233f5b918b2021d5f3edf062f3792e53849` |
 | 02 | Ticket Restaurante · contexto temporal | integrada | [#635](https://github.com/josebasegura-JAS/TrAccion/pull/635) | `1a7abe7f771452b7a32d1d75a8d7c000577e07f9` |
 | 03 | Ticket Restaurante · prevención de errores | integrada | [#636](https://github.com/josebasegura-JAS/TrAccion/pull/636) | `746ff49c193a76dd89334f918ac7f4bc013846ea` |
-| 04 | Protección de borradores y navegación | validando | [#637](https://github.com/josebasegura-JAS/TrAccion/pull/637) | — |
-| 05 | Contratos funcionales y UX | pendiente | — | — |
+| 04 | Protección de borradores y navegación | integrada | [#637](https://github.com/josebasegura-JAS/TrAccion/pull/637) | `538f6e4143ca742026a46946e3478b936bc3e2eb` |
+| 05 | Contratos funcionales y UX | validando | — | — |
 | 06 | Patrones de pantalla y componentes | pendiente | — | — |
 | 07 | Feedback y estados | pendiente | — | — |
 | 08 | Ticket Restaurante · reorganización principal | pendiente | — | — |
@@ -64,4 +64,10 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - El usuario puede quedarse editando o confirmar el descarte. Cancelar o sustituir un formulario de calendario modificado también pide confirmación.
 - Guardar los datos del calendario después de guardar fechas conserva las fechas ya confirmadas en SQLite. El guardado de fechas toma los datos del calendario vigentes bajo el mismo lock utilizado antes.
 - Pasaron TypeScript, ESLint, build, 220 pruebas de Vitest, 1 prueba web y 13 pruebas de Electron. La regresión nueva comprobó los borradores y las fechas guardadas en SQLite ficticia.
-- Siguiente actuación tras validar e integrar esta PR: documentar los contratos de los procedimientos y los patrones de pantalla.
+- Pasaron los cuatro grupos de [GitHub Actions](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47316197192) y la validación integral en el último commit de la PR.
+
+## 05 · Contratos funcionales y UX
+
+- [Contratos de procedimientos](UX-CONTRATOS-PROCEDIMIENTOS.md) recoge los flujos actuales, mejoras propuestas, decisiones e invariantes por módulo y criterios de aceptación.
+- Describe los patrones de gestión por registros, procedimientos por fases, consulta e histórico y configuración. Las fórmulas y reglas vigentes se consultan en el contrato de funcionamiento.
+- Siguiente actuación tras validar e integrar esta PR: consolidar los patrones de pantalla y componentes compartidos.

@@ -34,6 +34,8 @@ Plantilla es el maestro de personas utilizado por distintos módulos para resolv
 
 ### 1.5. Cómo mantener este contrato
 
+Los [contratos UX de la consolidación](UX-CONTRATOS-PROCEDIMIENTOS.md) recogen las mejoras propuestas y sus criterios de aceptación. Las reglas vigentes se mantienen en este fichero.
+
 Este fichero es la **referencia funcional versionada en Git**: describe entradas, comportamientos, cálculos, estados, salidas y excepciones que deben conservarse. **No reemplaza las pruebas**; las reglas concretas deben contrastarse con la implementación y los tests de dominio antes de cambiarlas.
 
 En toda PR que altere comportamiento de usuario, estados, reglas, importadores, exportaciones, cálculos o persistencia observable debe revisarse **este mismo archivo** y actualizar las secciones afectadas. Si se trata únicamente de CI, documentación, estilo o refactor equivalente, indicar expresamente «sin cambios funcionales» en la plantilla de PR; no añadir cambios vacíos al fichero. Una PR no queda funcionalmente documentada solo por mencionar el archivo.
