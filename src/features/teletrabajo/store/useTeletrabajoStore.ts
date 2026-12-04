@@ -282,7 +282,6 @@ export const useTeletrabajoStore = create<TeletrabajoStateStore>((set, get) => (
 
             const classification = validateTeletrabajoClassificationChange(latestSolicitud, normalizedDraft);
             if (!classification.ok) throw new Error(classification.message);
-            registerTeletrabajoUpdateAudit(latestSolicitud, normalizedDraft);
             const updatedSolicitud: TeletrabajoSolicitud = {
               ...latestSolicitud,
               ...normalizedDraft,
@@ -297,6 +296,7 @@ export const useTeletrabajoStore = create<TeletrabajoStateStore>((set, get) => (
               throw new Error(saveResult?.message ?? 'No se ha podido guardar la solicitud.');
             }
 
+            registerTeletrabajoUpdateAudit(latestSolicitud, updatedSolicitud);
             const solicitudes = records.flatMap((record) =>
               record.id === id ? [updatedSolicitud] : parseSolicitudes(`[${record.value}]`),
             );
@@ -381,21 +381,8 @@ export const useTeletrabajoStore = create<TeletrabajoStateStore>((set, get) => (
 
       result.solicitudes.forEach((solicitud) => {
         const previous = previousById.get(solicitud.id);
-        if (!previous) {
+        if (!previous || previous.deletedAt || hasTeletrabajoDraftChanges(previous, solicitud)) {
           changedIds.add(solicitud.id);
-          enqueueAuditEvent({
-            module: 'teletrabajo',
-            entityId: solicitud.id,
-            action: 'created',
-            summary: `Registro histórico importado para el periodo ${result.periodo}`,
-            changes: [],
-          });
-          return;
-        }
-
-        if (previous.deletedAt || hasTeletrabajoDraftChanges(previous, solicitud)) {
-          changedIds.add(solicitud.id);
-          registerTeletrabajoUpdateAudit(previous, solicitud);
         }
       });
 
@@ -418,6 +405,20 @@ export const useTeletrabajoStore = create<TeletrabajoStateStore>((set, get) => (
             throw new Error(
               batchResult?.message ?? 'No se ha podido importar el histórico en SQLite.',
             );
+          }
+          for (const solicitud of changedSolicitudes) {
+            const previous = previousById.get(solicitud.id);
+            if (previous) {
+              registerTeletrabajoUpdateAudit(previous, solicitud);
+            } else {
+              enqueueAuditEvent({
+                module: 'teletrabajo',
+                entityId: solicitud.id,
+                action: 'created',
+                summary: `Registro histórico importado para el periodo ${result.periodo}`,
+                changes: [],
+              });
+            }
           }
           set({
             solicitudes: result.solicitudes,
