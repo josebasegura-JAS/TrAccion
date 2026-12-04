@@ -13,8 +13,8 @@ interface ToolbarProps extends HTMLAttributes<HTMLDivElement> {
 
 /**
  * Barra compacta y reutilizable para páginas de listado.
- * Mantiene filtros y acciones en una sola línea y habilita desplazamiento
- * horizontal únicamente cuando el ancho disponible no es suficiente.
+ * Mantiene filtros y acciones en una sola línea cuando hay espacio y permite
+ * que los grupos salten a otra línea antes de comprimir los filtros.
  */
 export function Toolbar({ actions, className, filters, ...props }: ToolbarProps) {
   return (
@@ -25,8 +25,8 @@ export function Toolbar({ actions, className, filters, ...props }: ToolbarProps)
       )}
       {...props}
     >
-      {filters ? <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">{filters}</div> : null}
-      {actions ? <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div> : null}
+      {filters ? <div className="flex min-w-0 flex-[1_1_24rem] flex-wrap items-center gap-2">{filters}</div> : null}
+      {actions ? <div className="ml-auto flex min-w-0 max-w-full shrink-0 flex-wrap items-center justify-end gap-2">{actions}</div> : null}
     </div>
   );
 }
