@@ -135,3 +135,9 @@ La conclusión es que no debe aplicarse una sustitución global de todos los `st
 - Los mensajes técnicos de SQLite no aparecen en operaciones correctas de uso diario.
 - Los diálogos indican claramente qué ocurrirá al pulsar su botón principal.
 - Las pantallas en reposo no muestran confirmaciones de éxito permanentes sin aportar información útil.
+
+## Consolidación UX 07
+
+- La confirmación inline se retira al iniciar otro guardado visible o recibir un error. No se repite al montar una pantalla con el último éxito histórico, ni se presenta un éxito global mientras quedan claves de guardado pendientes observadas por el componente.
+- El indicador global conserva un error de lectura, escritura o conflicto durante su ventana de lectura cuando otra clave empieza o termina una operación; un reintento de la misma clave mantiene el comportamiento habitual. Los errores nuevos siguen teniendo prioridad. No se modifica la política del banner persistente, los eventos de persistencia ni los locks.
+- Se conserva el tratamiento de eventos silenciosos y resultados pendientes de confirmación. Las migraciones específicas de mensajes por módulo se revisarán en sus actuaciones correspondientes, sin sustituir indiscriminadamente los avisos locales.
