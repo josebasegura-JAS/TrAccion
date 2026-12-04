@@ -1,3 +1,4 @@
+import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 /**
  * Módulo Tareas, incluyendo selección/apertura de documentos vinculados y
  * mantenimiento automático del Excel compartido de tareas abiertas.
@@ -58,6 +59,7 @@ function assertAllowedTaskDocumentPath(filePath: string): void {
 }
 
 async function selectTaskDocumentPaths(event: IpcMainInvokeEvent): Promise<string[] | null> {
+  if (getTraccionEnvironment() === 'test') return null;
   const browserWindow = BrowserWindow.fromWebContents(event.sender);
   const options: OpenDialogOptions = {
     title: 'Seleccionar documento para vincular a la tarea',
@@ -71,6 +73,7 @@ async function selectTaskDocumentPaths(event: IpcMainInvokeEvent): Promise<strin
 }
 
 async function openTaskDocumentPath(filePath: unknown): Promise<{ ok: boolean; message: string }> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, message: 'Documentos vinculados de producción desactivados en PRUEBAS.' };
   if (typeof filePath !== 'string' || !filePath.trim()) {
     return { ok: false, message: 'Ruta de documento no válida.' };
   }
@@ -106,6 +109,7 @@ function taskExcelDatedFileName(date = new Date()): string {
 function refreshOpenTasksWord(automatic = false): Promise<TaskWordExportResult> {
   return excelExportQueue.enqueue(async () => {
     const startedAt = Date.now();
+    if (getTraccionEnvironment() === 'test') return { ok: true, skipped: true, path: null, count: 0, message: 'Excel espejo desactivado en PRUEBAS.' };
     const directoryPath = await getOpenTasksWordDirectory();
     if (!directoryPath) {
       return { ok: true, skipped: true, path: null, count: 0,
@@ -306,6 +310,7 @@ export function registerTareasIpc(): void {
   ipcMain.handle('tasks:get-open-word-directory', () => getOpenTasksWordDirectory());
 
   ipcMain.handle('tasks:select-open-word-directory', async (event) => {
+    if (getTraccionEnvironment() === 'test') return { ok: false, path: null, message: 'Destino externo desactivado en PRUEBAS.' };
     const browserWindow = BrowserWindow.fromWebContents(event.sender);
     const options: OpenDialogOptions = {
       title: 'Seleccionar carpeta para el Excel automático de tareas abiertas',

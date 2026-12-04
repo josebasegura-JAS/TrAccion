@@ -1,3 +1,4 @@
+import { getTraccionEnvironment } from './traccionEnvironment.js';
 import path from 'node:path';
 import {
   DAILY_LOCAL_BACKUP_MAX_RETENTION_DAYS,
@@ -12,6 +13,7 @@ export async function getSecondaryBackupDirectory(): Promise<string | null> {
 }
 
 export async function setSecondaryBackupDirectory(directoryPath: string): Promise<void> {
+  if (getTraccionEnvironment() === 'test') throw new Error('Destino externo desactivado en PRUEBAS.');
   const preferences = await readDatabasePreferences();
   await writeDatabasePreferences({
     ...preferences,
@@ -33,6 +35,7 @@ export async function getUpdatesDirectory(): Promise<string | null> {
 }
 
 export async function setUpdatesDirectory(directoryPath: string): Promise<void> {
+  if (getTraccionEnvironment() === 'test') throw new Error('Destino externo desactivado en PRUEBAS.');
   const preferences = await readDatabasePreferences();
   await writeDatabasePreferences({
     ...preferences,
@@ -78,6 +81,7 @@ export async function setDailyLocalBackupRetentionDays(retentionDays: number): P
 }
 
 export async function setDailyLocalBackupDirectory(directoryPath: string): Promise<void> {
+  if (getTraccionEnvironment() === 'test') throw new Error('Destino externo desactivado en PRUEBAS.');
   const preferences = await readDatabasePreferences();
   await writeDatabasePreferences({
     ...preferences,

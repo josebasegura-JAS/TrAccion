@@ -92,6 +92,17 @@ describe('databasePreferences', () => {
     });
   });
 
+  it('ignora destinos externos heredados y no los vuelve a persistir en PRUEBAS', async () => {
+    const original = process.argv;
+    try {
+      process.argv = [...original.filter(arg => !arg.startsWith('--traccion-env')), '--traccion-env=test'];
+      const input = { customDirectoryPath: '/test', secondaryBackupDirectoryPath: '/prod-backup', dailyLocalBackupEnabled: true, dailyLocalBackupRetentionDays: 7, dailyLocalBackupDirectoryPath: '/prod-daily', updatesDirectoryPath: '/prod-updates' };
+      writeFileSync(getPreferencesPath(), JSON.stringify(input));
+      expect(await readDatabasePreferences()).toMatchObject({ customDirectoryPath: '/test', secondaryBackupDirectoryPath: null, dailyLocalBackupDirectoryPath: null, updatesDirectoryPath: null });
+      await writeDatabasePreferences(input);
+      expect(JSON.parse(readFileSync(getPreferencesPath(), 'utf8'))).toMatchObject({ secondaryBackupDirectoryPath: null, dailyLocalBackupDirectoryPath: null, updatesDirectoryPath: null });
+    } finally { process.argv = original; }
+  });
   it('publica las preferencias completas sin dejar ficheros temporales', async () => {
     await writeDatabasePreferences({
       customDirectoryPath: '/red/datos',

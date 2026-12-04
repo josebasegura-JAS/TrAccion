@@ -1,3 +1,4 @@
+import { readDatabasePreferences } from './databasePreferences.js';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { existsSync, mkdtempSync, rmSync } from 'node:fs';
 import { tmpdir } from 'node:os';
@@ -71,6 +72,22 @@ describe('arranque aislado con SQLite test', () => {
     } finally {
       activated.database.close();
     }
+  }, 30_000);
+
+  it('vincula otra carpeta test explícitamente y conserva UUID estricto al reconectar', async () => {
+    const first = path.join(directory, 'first');
+    const second = path.join(directory, 'second');
+    const initial = await activateSqliteDatabase(first, false, null, deps(), true);
+    const oldUuid = initial.status.databaseUuid;
+    initial.database.close();
+    const next = await activateSqliteDatabase(second, false, null, deps(), true);
+    const newUuid = next.status.databaseUuid;
+    next.database.close();
+    expect(newUuid).not.toBe(oldUuid);
+    expect(await readDatabasePreferences()).toMatchObject({ customDirectoryPath: second, expectedDatabaseUuid: newUuid });
+    await expect(activateSqliteDatabase(first, false, null, deps())).rejects.toThrow();
+    const reopened = await activateSqliteDatabase(second, false, null, deps());
+    try { expect(reopened.status.databaseUuid).toBe(newUuid); } finally { reopened.database.close(); }
   }, 30_000);
 
   it('rechaza la base real antes de crear lock o escribir en su carpeta', async () => {
