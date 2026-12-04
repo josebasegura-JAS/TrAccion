@@ -166,3 +166,24 @@ test('flujo crítico: dos usuarios sobre el mismo traccion.sqlite detectan el co
     await rm(sharedDatabaseDirectory, { recursive: true, force: true });
   }
 });
+
+test('Ticket Restaurante revisa diciembre para el pedido de enero', async () => {
+  const { page, close } = await launchTraccionElectronWithIsolatedSharedDatabase();
+  try {
+    await navigateToModule(page, TICKET_RESTAURANTE_GROUP, TICKET_RESTAURANTE_MODULE);
+    const year = page.getByRole('spinbutton', { name: 'Año de trabajo' });
+    const month = page.getByRole('combobox', { name: 'Mes de trabajo' });
+    await year.fill('2026');
+    await month.selectOption('12');
+    await page.getByRole('button', { name: 'Mes siguiente', exact: true }).click();
+    await expect(year).toHaveValue('2027');
+    await expect(month).toHaveValue('1');
+    await expect(page.getByText('Ausencias · Diciembre 2026', { exact: true })).toBeVisible();
+
+    await page.getByRole('button', { name: 'Ausencias pendientes de revisión', exact: true }).click();
+    await expect(page.getByRole('heading', { name: 'Ausencias · diciembre de 2026', exact: true })).toBeVisible();
+    await expect(page.getByText(/Pedido de enero de 2027/)).toBeVisible();
+  } finally {
+    await close();
+  }
+});

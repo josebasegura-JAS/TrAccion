@@ -20,6 +20,7 @@ import {
   Users,
   Utensils,
 } from 'lucide-react';
+import { addMonths } from '../domain/ticketDates';
 import type { TicketMonthCalculation } from '../domain/ticketRestaurante';
 
 const MONTH_OPTIONS = [
@@ -145,12 +146,12 @@ function AdvancedAction({
 export interface TicketRestauranteWorkflowProps {
   year: number;
   month: number;
-  onYearChange: (year: number) => void;
-  onMonthChange: (month: number) => void;
+  onPeriodChange: (year: number, month: number) => void;
   activeCalendars: number;
   activePeople: number;
   inactivePeople: number;
   absenceCount: number;
+  absencePeriodLabel: string;
   manutencionCount: number;
   manualDebtCount: number;
   absencesReviewed: boolean;
@@ -183,12 +184,12 @@ export interface TicketRestauranteWorkflowProps {
 export function TicketRestauranteWorkflow({
   year,
   month,
-  onYearChange,
-  onMonthChange,
+  onPeriodChange,
   activeCalendars,
   activePeople,
   inactivePeople,
   absenceCount,
+  absencePeriodLabel,
   manutencionCount,
   manualDebtCount,
   absencesReviewed,
@@ -225,6 +226,10 @@ export function TicketRestauranteWorkflow({
   const actualOrderedAmount = historicalOrderAmount;
   const monthLabel = `${MONTH_OPTIONS[month - 1] ?? month} ${year}`;
   const orderRegistered = typeof orderedTickets === 'number';
+  const movePeriod = (offset: number) => {
+    const next = addMonths(year, month, offset);
+    onPeriodChange(next.year, next.month);
+  };
 
   const nextAction = !baseReady
     ? {
@@ -240,8 +245,8 @@ export function TicketRestauranteWorkflow({
           eyebrow: 'Siguiente paso recomendado',
           title: 'Cargar y revisar ausencias',
           detail: absenceCount > 0
-            ? `Ya hay ${absenceCount} registros en ${monthLabel}. Entra, compruébalos y marca la revisión como completada. Origen del fichero: Zerkos → Supervisión → Justif. Ausencias de Día.`
-            : `Importa el fichero de ausencias correspondiente a ${monthLabel}. Origen: Zerkos → Supervisión → Justif. Ausencias de Día.`,
+            ? `Ya hay ${absenceCount} registros en ${absencePeriodLabel}. Entra, compruébalos y marca la revisión como completada. Origen del fichero: Zerkos → Supervisión → Justif. Ausencias de Día.`
+            : `Importa el fichero de ausencias correspondiente a ${absencePeriodLabel}. Origen: Zerkos → Supervisión → Justif. Ausencias de Día.`,
           button: absenceCount > 0 ? 'Revisar ausencias' : 'Cargar ausencias',
           icon: Upload,
           onClick: absenceCount > 0 ? onOpenAbsences : onImportAbsences,
@@ -285,12 +290,12 @@ export function TicketRestauranteWorkflow({
       <section className="flex flex-col gap-2 rounded-xl border border-metro-border bg-metro-panel px-3 py-2 shadow-card lg:flex-row lg:items-center lg:justify-between">
         <div className="flex flex-wrap items-center gap-3">
           <div className="flex items-center gap-2"><CalendarDays className="h-5 w-5 text-red-300" /><span className="text-sm font-extrabold text-metro-text">Mes de trabajo</span></div>
-          <button aria-label="Mes anterior" title="Mes anterior" type="button" className="rounded-lg border border-metro-border px-3 py-2 text-metro-text hover:border-metro-red" onClick={() => { if (month === 1) { onYearChange(year - 1); onMonthChange(12); } else onMonthChange(month - 1); }}><ChevronLeft size={17}/></button>
-          <select aria-label="Mes de trabajo" className="h-10 min-w-[150px] rounded-lg border border-metro-red/50 bg-metro-surface px-3 text-sm font-extrabold text-metro-text" onChange={event => onMonthChange(Number(event.target.value))} value={month}>
+          <button aria-label="Mes anterior" title="Mes anterior" type="button" className="rounded-lg border border-metro-border px-3 py-2 text-metro-text hover:border-metro-red" onClick={() => movePeriod(-1)}><ChevronLeft size={17}/></button>
+          <select aria-label="Mes de trabajo" className="h-10 min-w-[150px] rounded-lg border border-metro-red/50 bg-metro-surface px-3 text-sm font-extrabold text-metro-text" onChange={event => onPeriodChange(year, Number(event.target.value))} value={month}>
             {MONTH_OPTIONS.map((name,index) => <option key={name} value={index+1}>{name}</option>)}
           </select>
-          <input aria-label="Año de trabajo" className="h-10 w-24 rounded-lg border border-metro-border bg-metro-surface px-2 text-center text-sm font-bold text-metro-text" type="number" min="1900" max="2200" value={year} onChange={event=>onYearChange(Number(event.target.value)||year)} />
-          <button aria-label="Mes siguiente" title="Mes siguiente" type="button" className="rounded-lg border border-metro-border px-3 py-2 text-metro-text hover:border-metro-red" onClick={() => { if(month===12){onYearChange(year+1);onMonthChange(1);}else onMonthChange(month+1); }}><ChevronRight size={17}/></button>
+          <input aria-label="Año de trabajo" className="h-10 w-24 rounded-lg border border-metro-border bg-metro-surface px-2 text-center text-sm font-bold text-metro-text" type="number" min="1900" max="2200" value={year} onChange={event => onPeriodChange(Number(event.target.value) || year, month)} />
+          <button aria-label="Mes siguiente" title="Mes siguiente" type="button" className="rounded-lg border border-metro-border px-3 py-2 text-metro-text hover:border-metro-red" onClick={() => movePeriod(1)}><ChevronRight size={17}/></button>
         </div>
         <div className="flex flex-wrap items-center gap-2 text-[10px] font-semibold">
           <span className="rounded-md border border-metro-border px-2 py-1 text-metro-muted">Meses pasados: registros disponibles</span>
@@ -361,7 +366,7 @@ export function TicketRestauranteWorkflow({
             state={absencesReviewed ? 'done' : baseReady ? 'current' : 'pending'}
             reviewed={absencesReviewed}
             onReviewChange={(checked) => onReviewChange('absencesReviewed', checked)}
-            title="Ausencias"
+            title={`Ausencias · ${absencePeriodLabel}`}
           />
           <ProcessStep
             detail={manutencionesReviewed ? `${manutencionCount} registros revisados` : manutencionCount > 0 ? `${manutencionCount} registros pendientes de revisión` : 'Pendiente de carga o revisión'}

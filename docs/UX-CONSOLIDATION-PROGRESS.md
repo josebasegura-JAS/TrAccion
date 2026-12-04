@@ -1,0 +1,43 @@
+# Consolidación UX/UI de TrAcción 2.0
+
+- Commit inicial de `main` y de la rama de integración: `ffa95964a8e2539110071ecb82f5220454258940`.
+- Rama de integración: `ux-consolidation-2.0`.
+- Regla de continuación: partir del último commit integrado y contrastar el estado y los checks con GitHub antes de iniciar la actuación siguiente.
+
+## Línea base
+
+La [PR #633](https://github.com/josebasegura-JAS/TrAccion/pull/633) pasó los cuatro grupos de validación. Su commit `00cd6279fa1b648106d0d2a50783b152b23436a0` tiene el mismo árbol Git que el commit inicial de integración.
+
+En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y Electron (10 pruebas). Las pruebas de Electron usaron perfiles temporales y una SQLite local ficticia, incluida una comprobación con dos clientes. Vitest en Node 24 ejecutó 2.174 pruebas aprobadas y 6 omitidas. El comando de cobertura devolvió un error por el umbral de funciones de `electron/ipc/**` (78,57 % frente al 79 %), presente antes de los cambios.
+
+## Actuaciones
+
+| Orden | Actuación | Estado | PR | Commit integrado |
+| --- | --- | --- | --- | --- |
+| 01 | Ticket Restaurante · periodos de revisión | validando | — | — |
+| 02 | Ticket Restaurante · contexto temporal | pendiente | — | — |
+| 03 | Ticket Restaurante · prevención de errores | pendiente | — | — |
+| 04 | Protección de borradores y navegación | pendiente | — | — |
+| 05 | Contratos funcionales y UX | pendiente | — | — |
+| 06 | Patrones de pantalla y componentes | pendiente | — | — |
+| 07 | Feedback y estados | pendiente | — | — |
+| 08 | Ticket Restaurante · reorganización principal | pendiente | — | — |
+| 09 | Ticket Restaurante · integración de entradas | pendiente | — | — |
+| 10 | Ticket Restaurante · gestión por excepciones y pedido | pendiente | — | — |
+| 11 | Lotería | pendiente | — | — |
+| 12 | Teletrabajo | pendiente | — | — |
+| 13 | Comité, Paritaria, Actas y Coordinación | pendiente | — | — |
+| 14 | Actividades Externas y Especiales | pendiente | — | — |
+| 15 | Ajustes y módulos restantes | pendiente | — | — |
+| 16 | Accesibilidad y escalado | pendiente | — | — |
+| 17 | Eficiencia y coherencia | pendiente | — | — |
+| 18 | Auditoría final y regresión integral | pendiente | — | — |
+
+## 01 · Ticket Restaurante
+
+- El panel mensual contaba las ausencias del mes del pedido, mientras la acción de revisión abría el mes anterior. Ahora los dos usan el mismo periodo de ausencias, identificado en pantalla.
+- La invalidación anterior usaba el mes visible cuando se guardaba o eliminaba un registro. Ahora las altas, cambios y eliminaciones reabren cada revisión existente que incluya alguno de los intervalos afectados. Los duplicados sin cambios conservan las marcas.
+- Las escrituras conservan el lock compartido y el control de concurrencia. Si se invalida la revisión y después falla la escritura de ausencias, la revisión queda pendiente.
+- Las pruebas de regresión cubren el salto diciembre–enero y el paso del pedido al listado de ausencias, los intervalos que cruzan meses, las correcciones y las eliminaciones.
+- Pasaron TypeScript, ESLint, build, 193 pruebas de Vitest del módulo, 1 prueba web y 11 pruebas de Electron. La regresión de navegación se ejecuta en Electron con SQLite ficticia, donde los selectores están habilitados.
+- Siguiente actuación tras validar e integrar esta PR: unificar el contexto temporal manteniendo los periodos diferenciados de pedido, ausencias, manutenciones y cotización.
