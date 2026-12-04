@@ -18,7 +18,7 @@ import { useDatabaseStatus } from './services/databaseStatus';
 import { useEditingAvailability } from './services/editingAvailability';
 import { ConnectionRecoverySplash } from './components/ConnectionRecoverySplash';
 import { SqliteBusyRestartBanner } from './components/SqliteBusyRestartBanner';
-import { hasDirtyEditors } from './services/dirtyEditors';
+import { hasDirtyEditors, hasUnrecoverableDirtyEditors } from './services/dirtyEditors';
 import { recordPerformanceMetric } from './services/performanceMetrics';
 import { useAppDialog } from './hooks/useAppDialog';
 import {
@@ -231,7 +231,18 @@ export function App() {
     navigationInFlight.current = true;
     try {
       if (hasDirtyEditors()) {
-        const shouldLeave = await confirm('Hay cambios sin guardar en el formulario abierto. Si cambia de módulo ahora, el borrador se conservará para poder recuperarlo. ¿Desea continuar?', { title: 'Cambios sin guardar', confirmLabel: 'Cambiar de módulo', cancelLabel: 'Seguir editando' });
+        const discardsChanges = hasUnrecoverableDirtyEditors();
+        const shouldLeave = await confirm(
+          discardsChanges
+            ? 'Hay cambios sin guardar que se perderán al cambiar de módulo. ¿Desea continuar?'
+            : 'Hay cambios sin guardar en el formulario abierto. Si cambia de módulo ahora, el borrador se conservará para poder recuperarlo. ¿Desea continuar?',
+          {
+            title: 'Cambios sin guardar',
+            confirmLabel: discardsChanges ? 'Salir sin guardar' : 'Cambiar de módulo',
+            cancelLabel: 'Seguir editando',
+            danger: discardsChanges,
+          },
+        );
         if (!shouldLeave) { pendingNavigationRef.current = null; return; }
       }
       setOpeningView(nextView);

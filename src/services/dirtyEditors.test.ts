@@ -2,6 +2,7 @@ import { beforeEach, describe, expect, it } from 'vitest';
 import {
   getDirtyEditorCount,
   hasDirtyEditors,
+  hasUnrecoverableDirtyEditors,
   setEditorDirty,
   unregisterDirtyEditor,
 } from './dirtyEditors';
@@ -29,6 +30,19 @@ describe('dirtyEditors', () => {
     unregisterDirtyEditor('editor-a');
 
     expect(getDirtyEditorCount()).toBe(1);
+    expect(hasDirtyEditors()).toBe(true);
+  });
+
+  it('distingue borradores que se perderían al navegar', () => {
+    setEditorDirty('editor-a', true);
+    expect(hasUnrecoverableDirtyEditors()).toBe(false);
+
+    setEditorDirty('editor-b', true, { recoverableOnNavigation: false });
+    expect(hasUnrecoverableDirtyEditors()).toBe(true);
+    expect(getDirtyEditorCount()).toBe(2);
+
+    setEditorDirty('editor-b', false);
+    expect(hasUnrecoverableDirtyEditors()).toBe(false);
     expect(hasDirtyEditors()).toBe(true);
   });
 });

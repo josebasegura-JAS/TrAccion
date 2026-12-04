@@ -16,8 +16,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | --- | --- | --- | --- | --- |
 | 01 | Ticket Restaurante · periodos de revisión | integrada | [#634](https://github.com/josebasegura-JAS/TrAccion/pull/634) | `fc2a2233f5b918b2021d5f3edf062f3792e53849` |
 | 02 | Ticket Restaurante · contexto temporal | integrada | [#635](https://github.com/josebasegura-JAS/TrAccion/pull/635) | `1a7abe7f771452b7a32d1d75a8d7c000577e07f9` |
-| 03 | Ticket Restaurante · prevención de errores | validando | [#636](https://github.com/josebasegura-JAS/TrAccion/pull/636) | — |
-| 04 | Protección de borradores y navegación | pendiente | — | — |
+| 03 | Ticket Restaurante · prevención de errores | integrada | [#636](https://github.com/josebasegura-JAS/TrAccion/pull/636) | `746ff49c193a76dd89334f918ac7f4bc013846ea` |
+| 04 | Protección de borradores y navegación | validando | — | — |
 | 05 | Contratos funcionales y UX | pendiente | — | — |
 | 06 | Patrones de pantalla y componentes | pendiente | — | — |
 | 07 | Feedback y estados | pendiente | — | — |
@@ -56,4 +56,12 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Los errores de reactivación, ajustes y eliminación de movimientos se muestran al usuario. Los ajustes fallidos conservan su formulario.
 - Si se guardan o eliminan manutenciones pero falla la actualización de la revisión, el mensaje del listado indica ambos resultados. Las importaciones duplicadas conservan la revisión existente.
 - Pasaron TypeScript, ESLint, build, 194 pruebas de Vitest del módulo, 1 prueba web y 12 pruebas de Electron. La primera pasada de Electron perdió el formulario de Tareas tras una recarga de Vite durante la edición. La repetición con archivos fijos pasó toda la suite.
-- Siguiente actuación tras validar e integrar esta PR: comprobar la protección de borradores y la navegación.
+- Pasaron los cuatro grupos de [GitHub Actions](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47314580769) y la validación integral en el último commit de la PR.
+
+## 04 · Protección de borradores y navegación
+
+- El logotipo y la navegación común conservan su destino. Los borradores de datos y fechas de calendarios se registran en la protección existente, que avisa de que se perderían al salir del módulo.
+- El usuario puede quedarse editando o confirmar el descarte. Cancelar o sustituir un formulario de calendario modificado también pide confirmación.
+- Guardar los datos del calendario después de guardar fechas conserva las fechas ya confirmadas en SQLite. El guardado de fechas toma los datos del calendario vigentes bajo el mismo lock utilizado antes.
+- Pasaron TypeScript, ESLint, build, 220 pruebas de Vitest, 1 prueba web y 13 pruebas de Electron. La regresión nueva comprobó los borradores y las fechas guardadas en SQLite ficticia.
+- Siguiente actuación tras validar e integrar esta PR: documentar los contratos de los procedimientos y los patrones de pantalla.

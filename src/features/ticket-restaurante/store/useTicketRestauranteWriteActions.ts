@@ -1,6 +1,7 @@
 import { invalidateChangedTicketAbsenceReviews } from '../domain/ticketAbsenceReview';
 import { withSharedModuleLocks } from '../../../services/sharedModuleLock';
 import type {
+  TicketCalendar,
   TicketCalendarDraft,
   TicketPersonDraft,
   TicketRestaurantAbsence,
@@ -95,8 +96,16 @@ export function useTicketRestauranteWriteActions() {
         };
       }
     },
-    updateCalendar: (id: string, draft: TicketCalendarDraft) =>
-      runGuarded(() => updateCalendar(id, draft), 'No se ha podido guardar el calendario.'),
+    updateCalendar: (id: string, update: TicketCalendarDraft | ((calendar: TicketCalendar) => TicketCalendarDraft)) =>
+      runGuarded(async () => {
+        if (typeof update !== 'function') return updateCalendar(id, update);
+        const calendar = useTicketRestauranteStore.getState().calendars
+          .find((item) => item.id === id && !item.deletedAt);
+        if (!calendar) {
+          return { ok: false, message: 'El calendario ya no está disponible. Recarga antes de continuar.' };
+        }
+        return updateCalendar(id, update(calendar));
+      }, 'No se ha podido guardar el calendario.'),
     toggleCalendarActive: (id: string) =>
       runGuarded(() => toggleCalendarActive(id), 'No se ha podido actualizar el calendario.'),
     removeCalendar: (id: string) =>
