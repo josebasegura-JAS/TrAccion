@@ -14,6 +14,7 @@ const mocks = vi.hoisted(() => ({
   maintenance: vi.fn(() => ({ ok: true })),
   changeDirectory: vi.fn(() => ({ ready: true })),
   dialog: vi.fn(async () => ({ canceled: true, filePaths: [] as string[] })),
+  confirmDirectory: vi.fn(async () => ({ response: 0 })),
   restore: vi.fn(() => ({ ok: false, message: 'respaldo no válido' })),
   migrate: vi.fn(() => ({ ready: true })),
   backup: vi.fn(() => ({ ready: true })),
@@ -28,7 +29,7 @@ const mocks = vi.hoisted(() => ({
 vi.mock('electron', () => ({
   app: { getVersion: () => 'test', quit: mocks.quit },
   BrowserWindow: { fromWebContents: mocks.initiatingWindow },
-  dialog: { showOpenDialog: mocks.dialog },
+  dialog: { showOpenDialog: mocks.dialog, showMessageBox: mocks.confirmDirectory },
   ipcMain: { handle: (channel: string, handler: (event: unknown, payload?: unknown) => unknown) => mocks.handlers.set(channel, handler) },
 }));
 vi.mock('../sqliteIpcQueue.js', () => ({ enqueueSqliteIpc: mocks.enqueue }));
@@ -55,6 +56,7 @@ vi.mock('../sqlitePersistence.js', () => ({
   createLocalStorageBackup: mocks.backup,
 }));
 
+import { getTraccionEnvironment } from '../persistence/traccionEnvironment.js';
 import { registerCoreDatabaseIpc } from './registerCoreDatabaseIpc.js';
 
 function invoke(channel: string, payload?: unknown) {
@@ -64,6 +66,7 @@ function invoke(channel: string, payload?: unknown) {
 }
 beforeEach(() => {
   vi.clearAllMocks();
+  vi.mocked(getTraccionEnvironment).mockReturnValue('production');
   mocks.handlers.clear();
   mocks.initiatingWindow.mockReturnValue(null);
   mocks.confirmUpdate.mockResolvedValue(true);
@@ -150,6 +153,17 @@ describe('IPC central de SQLite', () => {
     expect(mocks.enqueue).not.toHaveBeenCalled();
   });
 
+  it('exige confirmación explícita para revincular PRUEBAS', async () => {
+    vi.mocked(getTraccionEnvironment).mockReturnValue('test');
+    mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['otra-test'] });
+    mocks.confirmDirectory.mockResolvedValueOnce({ response: 0 });
+    await invoke('database:select-directory');
+    expect(mocks.changeDirectory).not.toHaveBeenCalled();
+    mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['otra-test'] });
+    mocks.confirmDirectory.mockResolvedValueOnce({ response: 1 });
+    await invoke('database:select-directory');
+    expect(mocks.changeDirectory).toHaveBeenCalledWith('otra-test', true);
+  });
   it('cambia la ruta elegida mediante el selector y la cola', async () => {
     mocks.dialog.mockResolvedValueOnce({ canceled: false, filePaths: ['test-directory'] });
     await invoke('database:select-directory', { path: 'ignored-renderer-path' });

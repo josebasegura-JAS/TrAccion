@@ -1,3 +1,4 @@
+import { getTraccionEnvironment } from './persistence/traccionEnvironment.js';
 import ExcelJS from 'exceljs';
 import { mkdir, readdir, unlink } from 'node:fs/promises';
 import { randomUUID } from 'node:crypto';
@@ -603,6 +604,7 @@ export async function exportOpenTasksWord(
   directoryOverride?: string | null,
   isSnapshotCurrent?: () => Promise<boolean>,
 ): Promise<TaskWordExportResult> {
+  if (getTraccionEnvironment() === 'test') return { ok: false, path: null, count: 0, message: 'Excel espejo desactivado en PRUEBAS.' };
   const directoryPath = directoryOverride === undefined
     ? await getOpenTasksWordDirectory()
     : directoryOverride;
