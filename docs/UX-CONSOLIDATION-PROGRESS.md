@@ -14,8 +14,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 
 | Orden | Actuación | Estado | PR | Commit integrado |
 | --- | --- | --- | --- | --- |
-| 01 | Ticket Restaurante · periodos de revisión | validando | [#634](https://github.com/josebasegura-JAS/TrAccion/pull/634) | — |
-| 02 | Ticket Restaurante · contexto temporal | pendiente | — | — |
+| 01 | Ticket Restaurante · periodos de revisión | integrada | [#634](https://github.com/josebasegura-JAS/TrAccion/pull/634) | `fc2a2233f5b918b2021d5f3edf062f3792e53849` |
+| 02 | Ticket Restaurante · contexto temporal | validando | — | — |
 | 03 | Ticket Restaurante · prevención de errores | pendiente | — | — |
 | 04 | Protección de borradores y navegación | pendiente | — | — |
 | 05 | Contratos funcionales y UX | pendiente | — | — |
@@ -40,4 +40,12 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Las escrituras conservan el lock compartido y el control de concurrencia. Si se invalida la revisión y después falla la escritura de ausencias, la revisión queda pendiente.
 - Las pruebas de regresión cubren el salto diciembre–enero y el paso del pedido al listado de ausencias, los intervalos que cruzan meses, las correcciones y las eliminaciones.
 - Pasaron TypeScript, ESLint, build, 193 pruebas de Vitest del módulo, 1 prueba web y 11 pruebas de Electron. La regresión de navegación se ejecuta en Electron con SQLite ficticia, donde los selectores están habilitados.
-- Siguiente actuación tras validar e integrar esta PR: unificar el contexto temporal manteniendo los periodos diferenciados de pedido, ausencias, manutenciones y cotización.
+- La [validación de GitHub Actions](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47311321790) aprobó calidad, Vitest, web, Electron y el control integral en el último commit de la PR. En Cloud Linux pasaron 2.178 pruebas de Vitest y se omitieron 6. Persistió el mismo resultado de cobertura de IPC que en la línea base.
+
+## 02 · Contexto temporal
+
+- Los filtros guardan mes y año juntos y utilizan las mismas reglas de navegación entre periodos.
+- Los accesos de Inicio abren ausencias para el mes anterior al pedido y manutenciones para el mes del pedido. En cada listado se pueden consultar otros meses. Cotización conserva su propio filtro.
+- La imputación de manutenciones propone el periodo del listado y conserva la confirmación de mes antes de guardar.
+- Pasaron TypeScript, ESLint, build, 193 pruebas de Vitest del módulo, 1 prueba web y 12 pruebas de Electron.
+- Siguiente actuación tras validar e integrar esta PR: revisar confirmaciones, errores de guardado y feedback de operaciones económicas.

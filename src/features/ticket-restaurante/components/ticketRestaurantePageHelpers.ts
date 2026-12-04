@@ -152,14 +152,6 @@ export function normalizeTicketEmployeeSearch(value: string): string {
 
 
 
-export function currentTicketYear(): number {
-  return new Date().getFullYear();
-}
-
-export function currentTicketMonth(): number {
-  return new Date().getMonth() + 1;
-}
-
 export function withTicketWorkflowReview(
   config: TicketRestaurantConfig,
   year: number,

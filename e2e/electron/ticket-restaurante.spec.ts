@@ -187,3 +187,43 @@ test('Ticket Restaurante revisa diciembre para el pedido de enero', async () => 
     await close();
   }
 });
+
+test('Ticket Restaurante conserva periodos distintos para pedido, manutenciones y cotización', async () => {
+  const { page, close } = await launchTraccionElectronWithIsolatedSharedDatabase();
+  try {
+    await navigateToModule(page, TICKET_RESTAURANTE_GROUP, TICKET_RESTAURANTE_MODULE);
+    const orderYear = page.getByRole('spinbutton', { name: 'Año de trabajo' });
+    const orderMonth = page.getByRole('combobox', { name: 'Mes de trabajo' });
+    await orderYear.fill('2027');
+    await orderMonth.selectOption('1');
+
+    const openExpenses = page.getByRole('button', { name: 'Manutenciones pendientes de revisión', exact: true });
+    const expenseMonth = page.getByRole('combobox', { name: 'Selector mes manutenciones' });
+    const expenseYear = page.getByRole('spinbutton', { name: 'Selector mes manutenciones año' });
+    await openExpenses.click();
+    await expect(expenseMonth).toHaveValue('1');
+    await expect(expenseYear).toHaveValue('2027');
+    await page.getByRole('button', { name: 'Mes anterior', exact: true }).click();
+    await expect(expenseMonth).toHaveValue('12');
+    await expect(expenseYear).toHaveValue('2026');
+
+    const sections = page.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' });
+    const contributionMonth = page.getByRole('combobox', { name: 'Selector mes cálculo' });
+    const contributionYear = page.getByRole('spinbutton', { name: 'Selector mes cálculo año' });
+    await sections.getByRole('button', { name: 'Cotización', exact: true }).click();
+    await contributionYear.fill('2025');
+    await contributionMonth.selectOption('8');
+    await sections.getByRole('button', { name: '← Inicio', exact: true }).click();
+    await expect(orderYear).toHaveValue('2027');
+    await expect(orderMonth).toHaveValue('1');
+
+    await openExpenses.click();
+    await expect(expenseMonth).toHaveValue('1');
+    await expect(expenseYear).toHaveValue('2027');
+    await sections.getByRole('button', { name: 'Cotización', exact: true }).click();
+    await expect(contributionYear).toHaveValue('2025');
+    await expect(contributionMonth).toHaveValue('8');
+  } finally {
+    await close();
+  }
+});

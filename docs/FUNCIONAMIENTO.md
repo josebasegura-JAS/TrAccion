@@ -175,6 +175,8 @@ Este módulo distingue deliberadamente entre **derecho/cálculo**, **ajuste prev
 - Las ausencias se trabajan normalmente sobre el **mes actual**, porque pueden afectar al pedido siguiente.
 - El paso de ausencias del pedido abre y cuenta los registros del mes anterior al pedido, incluidos los que se solapan con ese mes.
 - Crear, modificar o eliminar ausencias reabre la revisión de los pedidos cuyos periodos de ausencias se ven afectados. Las marcas de manutenciones y ajustes se conservan.
+- El acceso de manutenciones desde Inicio abre el mes del pedido. El selector del listado permite consultar otros meses y propone el periodo de imputación al guardar.
+- Cotización conserva su propio periodo de consulta y se abre inicialmente al mes vencido.
 - El cambio diciembre → enero debe conservar correctamente el año.
 
 ### 8.2. Personas y vigencia histórica
