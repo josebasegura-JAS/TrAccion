@@ -55,6 +55,7 @@ import {
 import { PeoplePanel } from './TicketRestaurantePeoplePanel';
 import { TicketPriceModal, TicketRulesModal } from './TicketRestauranteConfigModals';
 import { CalculationPanel } from './TicketRestauranteCalculationPanel';
+import { useTicketPeriod } from './useTicketPeriod';
 import { TicketRestauranteWorkflow } from './TicketRestauranteWorkflow';
 import { TicketRestauranteSubviewNav, type TicketRestauranteSubview } from './TicketRestauranteSubviewNav';
 import { TicketRestaurantePeopleImportModal } from './TicketRestaurantePeopleImportModal';
@@ -68,8 +69,6 @@ import {
 } from './TicketRestauranteOperationalModals';
 import { TICKET_RESTAURANTE_HELP_SECTIONS, MONTH_OPTIONS } from './ticketRestaurantePageConfig';
 import {
-  currentTicketMonth,
-  currentTicketYear,
   formatManutencionMonth,
   formatSaveSummary,
   normalizeTicketEmployeeSearch,
@@ -136,20 +135,23 @@ export function TicketRestaurantePage({
   const { alert, confirm, dialogNode } = useAppDialog();
   const toast = useToast();
   const [activeSubview, setActiveSubview] = useState<TicketRestauranteSubview | null>(null);
-  const initialOrderPeriod = addTicketYearMonth(currentTicketYear(), currentTicketMonth(), 1);
-  const initialContributionPeriod = addTicketYearMonth(currentTicketYear(), currentTicketMonth(), -1);
-  const [year, setYear] = useState(currentTicketYear());
-  const [absenceYear, setAbsenceYear] = useState(currentTicketYear());
-  // El trabajo ordinario se prepara siempre sobre el mes siguiente.
-  // La única excepción es Cotización, que se trabaja a mes vencido y por
-  // defecto muestra el mes anterior al actual.
-  const [calculationYear, setCalculationYear] = useState(initialOrderPeriod.year);
-  const [calculationMonth, setCalculationMonth] = useState(initialOrderPeriod.month);
-  const [absenceMonth, setAbsenceMonth] = useState(currentTicketMonth());
-  const [manutencionYear, setManutencionYear] = useState(initialOrderPeriod.year);
-  const [manutencionMonth, setManutencionMonth] = useState(initialOrderPeriod.month);
-  const [contributionYear, setContributionYear] = useState(initialContributionPeriod.year);
-  const [contributionMonth, setContributionMonth] = useState(initialContributionPeriod.month);
+  const [referencePeriod] = useState(() => {
+    const today = new Date();
+    return { year: today.getFullYear(), month: today.getMonth() + 1 };
+  });
+  const initialOrderPeriod = addTicketYearMonth(referencePeriod.year, referencePeriod.month, 1);
+  const initialContributionPeriod = addTicketYearMonth(referencePeriod.year, referencePeriod.month, -1);
+  const [year, setYear] = useState(referencePeriod.year);
+  const order = useTicketPeriod(initialOrderPeriod);
+  const absenceList = useTicketPeriod(referencePeriod);
+  const manutencionList = useTicketPeriod(initialOrderPeriod);
+  const contribution = useTicketPeriod(initialContributionPeriod);
+  const manutencionImputation = useTicketPeriod(initialOrderPeriod);
+  const { year: calculationYear, month: calculationMonth } = order.period;
+  const { period: { year: absenceYear, month: absenceMonth }, setPeriod: setAbsencePeriod } = absenceList;
+  const { year: manutencionYear, month: manutencionMonth } = manutencionList.period;
+  const { year: contributionYear, month: contributionMonth } = contribution.period;
+  const { year: manutencionImputationYear, month: manutencionImputationMonth } = manutencionImputation.period;
   const [calendarDraft, setCalendarDraft] = useState<TicketCalendarDraft>(
     EMPTY_TICKET_CALENDAR_DRAFT,
   );
@@ -175,8 +177,6 @@ export function TicketRestaurantePage({
   const [manualManutencionEmployee, setManualManutencionEmployee] = useState('');
   const [manualManutencionDate, setManualManutencionDate] = useState('');
   const [isManutencionMonthModalOpen, setIsManutencionMonthModalOpen] = useState(false);
-  const [manutencionImputationYear, setManutencionImputationYear] = useState(initialOrderPeriod.year);
-  const [manutencionImputationMonth, setManutencionImputationMonth] = useState(initialOrderPeriod.month);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isAbsenceSaving, setIsAbsenceSaving] = useState(false);
   const [isAbsenceImportHelpOpen, setIsAbsenceImportHelpOpen] = useState(false);
@@ -589,84 +589,20 @@ export function TicketRestaurantePage({
     })();
   };
 
-  const handleAbsenceYearChange = (value: string) => {
-    const parsedYear = Number(value);
-    if (Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2200) {
-      setAbsenceYear(parsedYear);
-    }
+  const selectWorkflowOrderPeriod = (year: number, month: number) => {
+    order.setPeriod({ year, month });
+    absenceList.setPeriod(addTicketYearMonth(year, month, -1));
+    manutencionList.setPeriod({ year, month });
   };
 
-  const handleCalculationYearChange = (value: string) => {
-    const parsedYear = Number(value);
-    if (Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2200) {
-      setCalculationYear(parsedYear);
-    }
+  const openWorkflowAbsences = () => {
+    absenceList.setPeriod(workflowAbsencePeriod);
+    setActiveSubview('ausencias');
   };
 
-  const handleCalculationMonthChange = (value: string) => {
-    const parsedMonth = Number(value);
-    if (Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
-      setCalculationMonth(parsedMonth);
-    }
-  };
-
-  const handleAbsenceMonthChange = (value: string) => {
-    const parsedMonth = Number(value);
-    if (Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
-      setAbsenceMonth(parsedMonth);
-    }
-  };
-
-  const moveCalculationMonth = (offset: number) => {
-    const next = addTicketYearMonth(calculationYear, calculationMonth, offset);
-    setCalculationYear(next.year);
-    setCalculationMonth(next.month);
-  };
-
-  const handleContributionYearChange = (value: string) => {
-    const parsedYear = Number(value);
-    if (Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2200) {
-      setContributionYear(parsedYear);
-    }
-  };
-
-  const handleContributionMonthChange = (value: string) => {
-    const parsedMonth = Number(value);
-    if (Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
-      setContributionMonth(parsedMonth);
-    }
-  };
-
-  const moveContributionMonth = (offset: number) => {
-    const next = addTicketYearMonth(contributionYear, contributionMonth, offset);
-    setContributionYear(next.year);
-    setContributionMonth(next.month);
-  };
-
-  const moveAbsenceMonth = (offset: number) => {
-    const next = addTicketYearMonth(absenceYear, absenceMonth, offset);
-    setAbsenceYear(next.year);
-    setAbsenceMonth(next.month);
-  };
-
-  const handleManutencionYearChange = (value: string) => {
-    const parsedYear = Number(value);
-    if (Number.isInteger(parsedYear) && parsedYear >= 1900 && parsedYear <= 2200) {
-      setManutencionYear(parsedYear);
-    }
-  };
-
-  const handleManutencionMonthChange = (value: string) => {
-    const parsedMonth = Number(value);
-    if (Number.isInteger(parsedMonth) && parsedMonth >= 1 && parsedMonth <= 12) {
-      setManutencionMonth(parsedMonth);
-    }
-  };
-
-  const moveManutencionListMonth = (offset: number) => {
-    const next = addTicketYearMonth(manutencionYear, manutencionMonth, offset);
-    setManutencionYear(next.year);
-    setManutencionMonth(next.month);
+  const openWorkflowManutenciones = () => {
+    manutencionList.setPeriod(order.period);
+    setActiveSubview('manutenciones');
   };
 
   const handleImportFile = async (file: File | null) => {
@@ -1037,6 +973,7 @@ export function TicketRestaurantePage({
       return;
     }
 
+    manutencionImputation.setPeriod(manutencionList.period);
     setIsManutencionMonthModalOpen(true);
   };
 
@@ -1093,8 +1030,7 @@ export function TicketRestaurantePage({
       );
       setManutencionPreviewRows([]);
       setIsManutencionMonthModalOpen(false);
-      setManutencionYear(manutencionImputationYear);
-      setManutencionMonth(manutencionImputationMonth);
+      manutencionList.setPeriod(manutencionImputation.period);
       const duplicateText = duplicates > 0 ? ` Duplicadas omitidas: ${duplicates}.` : '';
       setManutencionImportMessage(
         `Manutenciones guardadas: ${saved}.${duplicateText} Imputación: ${formatManutencionMonth(
@@ -1118,12 +1054,6 @@ export function TicketRestaurantePage({
     })();
   };
 
-  const moveManutencionImputationMonth = (offset: number) => {
-    const next = addTicketYearMonth(manutencionImputationYear, manutencionImputationMonth, offset);
-    setManutencionImputationYear(next.year);
-    setManutencionImputationMonth(next.month);
-  };
-
   useEffect(() => {
     if (!initialAbsenceId || navigationNonce === undefined) {
       return;
@@ -1140,14 +1070,13 @@ export function TicketRestaurantePage({
 
     const parsedDate = new Date(`${targetAbsence.desde}T00:00:00`);
     if (!Number.isNaN(parsedDate.getTime())) {
-      setAbsenceYear(parsedDate.getFullYear());
-      setAbsenceMonth(parsedDate.getMonth() + 1);
+      setAbsencePeriod({ year: parsedDate.getFullYear(), month: parsedDate.getMonth() + 1 });
     }
 
     setActiveSubview('ausencias');
     editAbsence(targetAbsence);
     processedNavigationNonceRef.current = navigationNonce;
-  }, [absences, editAbsence, initialAbsenceId, navigationNonce]);
+  }, [absences, editAbsence, initialAbsenceId, navigationNonce, setAbsencePeriod]);
 
   const createManualDebt = async (draft: TicketManualDebtDraft) => {
     const now = new Date().toISOString();
@@ -1322,39 +1251,23 @@ export function TicketRestaurantePage({
           manualDebtsReviewed={workflowReview.manualDebtsReviewed}
           month={calculationMonth}
           onImportAbsences={() => {
-            setAbsenceYear(workflowAbsencePeriod.year);
-            setAbsenceMonth(workflowAbsencePeriod.month);
-            setActiveSubview('ausencias');
+            openWorkflowAbsences();
             fileInputRef.current?.click();
           }}
           onImportManutenciones={() => {
-            setActiveSubview('manutenciones');
+            openWorkflowManutenciones();
             manutencionesFileInputRef.current?.click();
           }}
           onImportPeople={() => {
             setActiveSubview('personas');
             peopleFileInputRef.current?.click();
           }}
-          onPeriodChange={(nextYear, nextMonth) => {
-            setCalculationYear(nextYear);
-            setCalculationMonth(nextMonth);
-            const previous = addTicketYearMonth(nextYear, nextMonth, -1);
-            setAbsenceYear(previous.year);
-            setAbsenceMonth(previous.month);
-            setManutencionImputationYear(nextYear);
-            setManutencionImputationMonth(nextMonth);
-            setManutencionYear(nextYear);
-            setManutencionMonth(nextMonth);
-          }}
-          onOpenAbsences={() => {
-            setAbsenceYear(workflowAbsencePeriod.year);
-            setAbsenceMonth(workflowAbsencePeriod.month);
-            setActiveSubview('ausencias');
-          }}
+          onPeriodChange={selectWorkflowOrderPeriod}
+          onOpenAbsences={openWorkflowAbsences}
           onOpenCalendars={() => setActiveSubview('calendarios')}
           onOpenContribution={() => setActiveSubview('computoCotizacion')}
           onOpenAnnualBalance={() => setActiveSubview('balanceAnual')}
-          onOpenManutenciones={() => setActiveSubview('manutenciones')}
+          onOpenManutenciones={openWorkflowManutenciones}
           onOpenManualDebt={() => setActiveSubview('deudaManual')}
           onOpenMonthlyCalculation={() => setActiveSubview('computoMensual')}
           onOpenPeople={() => setActiveSubview('personas')}
@@ -1500,11 +1413,11 @@ export function TicketRestaurantePage({
             ]),
             formatPreset: 'ticket-restaurante-monthly',
           }}
-          onMonthChange={handleCalculationMonthChange}
-          onNextMonth={() => moveCalculationMonth(1)}
-          onPreviousMonth={() => moveCalculationMonth(-1)}
+          onMonthChange={order.setMonth}
+          onNextMonth={() => order.moveMonth(1)}
+          onPreviousMonth={() => order.moveMonth(-1)}
           onUpdateConfig={updateConfig}
-          onYearChange={handleCalculationYearChange}
+          onYearChange={order.setYear}
           year={calculationYear}
           />
           <TicketRestauranteManualPeoplePanel
@@ -1538,10 +1451,10 @@ export function TicketRestaurantePage({
             ]),
             formatPreset: 'ticket-restaurante-contribution',
           }}
-          onMonthChange={handleContributionMonthChange}
-          onNextMonth={() => moveContributionMonth(1)}
-          onPreviousMonth={() => moveContributionMonth(-1)}
-          onYearChange={handleContributionYearChange}
+          onMonthChange={contribution.setMonth}
+          onNextMonth={() => contribution.moveMonth(1)}
+          onPreviousMonth={() => contribution.moveMonth(-1)}
+          onYearChange={contribution.setYear}
           year={contributionYear}
         />
       ) : activeSubview === 'ausencias' ? (
@@ -1566,11 +1479,11 @@ export function TicketRestaurantePage({
             exportCsv('modelo-ausencias-ticket-restaurante.csv', ABSENCE_MODEL_HEADERS, [])
           }
           onImport={() => setIsAbsenceImportHelpOpen(true)}
-          onMonthChange={handleAbsenceMonthChange}
-          onNextMonth={() => moveAbsenceMonth(1)}
-          onPreviousMonth={() => moveAbsenceMonth(-1)}
+          onMonthChange={absenceList.setMonth}
+          onNextMonth={() => absenceList.moveMonth(1)}
+          onPreviousMonth={() => absenceList.moveMonth(-1)}
           onRemove={handleRemoveAbsence}
-          onYearChange={handleAbsenceYearChange}
+          onYearChange={absenceList.setYear}
           year={absenceYear}
         />
       ) : activeSubview === 'tiposAusencia' ? (
@@ -1617,9 +1530,9 @@ export function TicketRestaurantePage({
             )
           }
           onImport={() => manutencionesFileInputRef.current?.click()}
-          onMonthChange={handleManutencionMonthChange}
-          onNextMonth={() => moveManutencionListMonth(1)}
-          onPreviousMonth={() => moveManutencionListMonth(-1)}
+          onMonthChange={manutencionList.setMonth}
+          onNextMonth={() => manutencionList.moveMonth(1)}
+          onPreviousMonth={() => manutencionList.moveMonth(-1)}
           onManualDateChange={setManualManutencionDate}
           onManualEmployeeChange={setManualManutencionEmployee}
           onPreviewChange={(rows) =>
@@ -1627,7 +1540,7 @@ export function TicketRestaurantePage({
           }
           onRemove={handleRemoveManutencion}
           onSavePreview={saveManutencionPreview}
-          onYearChange={handleManutencionYearChange}
+          onYearChange={manutencionList.setYear}
           previewRows={manutencionPreviewRows}
           ticketPeople={visiblePeople}
           year={manutencionYear}
@@ -1642,10 +1555,10 @@ export function TicketRestaurantePage({
           onCreate={createManualDebt}
           onUpdate={updateManualDebt}
           onSaveRegularization={saveDebtRegularization}
-          onMonthChange={handleCalculationMonthChange}
-          onYearChange={handleCalculationYearChange}
-          onPreviousMonth={() => moveCalculationMonth(-1)}
-          onNextMonth={() => moveCalculationMonth(1)}
+          onMonthChange={order.setMonth}
+          onYearChange={order.setYear}
+          onPreviousMonth={() => order.moveMonth(-1)}
+          onNextMonth={() => order.moveMonth(1)}
           people={visiblePeople}
           year={calculationYear}
         />
@@ -1675,7 +1588,7 @@ export function TicketRestaurantePage({
         <TicketRestauranteManutencionMonthModal
           month={manutencionImputationMonth}
           onClose={() => setIsManutencionMonthModalOpen(false)}
-          onMoveMonth={moveManutencionImputationMonth}
+          onMoveMonth={manutencionImputation.moveMonth}
           onSave={confirmSaveManutencionPreview}
           year={manutencionImputationYear}
         />
