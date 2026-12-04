@@ -1,18 +1,14 @@
 import { useState } from 'react';
 import {
   ArrowRight,
-  BarChart3,
   CalendarDays,
   Calculator,
-  ChevronDown,
   ChevronLeft,
   ChevronRight,
   Eye,
   Plus,
   X,
   Check,
-  Euro,
-  FileSpreadsheet,
   ReceiptText,
   Settings,
   Ticket,
@@ -114,42 +110,12 @@ function ProcessStep({
   );
 }
 
-function AdvancedAction({
-  icon: Icon,
-  title,
-  detail,
-  onClick,
-}: {
-  icon: typeof CalendarDays;
-  title: string;
-  detail: string;
-  onClick: () => void;
-}) {
-  return (
-    <button
-      className="group flex min-h-[62px] items-center gap-3 rounded-lg border border-metro-border bg-metro-surface/55 px-3 py-2.5 text-left transition hover:border-metro-red/50 hover:bg-metro-raised"
-      onClick={onClick}
-      type="button"
-    >
-      <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-metro-red/10 text-red-300">
-        <Icon className="h-4 w-4" />
-      </span>
-      <span className="min-w-0 flex-1">
-        <span className="block text-xs font-bold text-metro-text">{title}</span>
-        <span className="mt-0.5 block text-xs leading-5 text-metro-muted">{detail}</span>
-      </span>
-      <ArrowRight className="h-3.5 w-3.5 shrink-0 text-metro-muted transition group-hover:translate-x-0.5 group-hover:text-metro-text" />
-    </button>
-  );
-}
-
 export interface TicketRestauranteWorkflowProps {
   year: number;
   month: number;
   onPeriodChange: (year: number, month: number) => void;
   activeCalendars: number;
   activePeople: number;
-  inactivePeople: number;
   absenceCount: number;
   absencePeriodLabel: string;
   manutencionCount: number;
@@ -167,9 +133,7 @@ export interface TicketRestauranteWorkflowProps {
   orderMovementRows?: Array<{ id: string; empleado?: string; nombreApellidos?: string; tickets: number; amount?: number; reason: string; date: string }>;
   onOpenCalendars: () => void;
   onOpenPrice: () => void;
-  onOpenRules: () => void;
   onOpenPeople: () => void;
-  onImportPeople: () => void;
   onOpenAbsences: () => void;
   onImportAbsences: () => void;
   onOpenManutenciones: () => void;
@@ -177,7 +141,6 @@ export interface TicketRestauranteWorkflowProps {
   onImportManutenciones: () => void;
   onOpenMonthlyCalculation: () => void;
   onOpenContribution: () => void;
-  onOpenAnnualBalance: () => void;
   onReviewChange: (kind: 'absencesReviewed' | 'manutencionesReviewed' | 'manualDebtsReviewed', checked: boolean) => void;
 }
 
@@ -187,7 +150,6 @@ export function TicketRestauranteWorkflow({
   onPeriodChange,
   activeCalendars,
   activePeople,
-  inactivePeople,
   absenceCount,
   absencePeriodLabel,
   manutencionCount,
@@ -205,9 +167,7 @@ export function TicketRestauranteWorkflow({
   orderMovementRows = [],
   onOpenCalendars,
   onOpenPrice,
-  onOpenRules,
   onOpenPeople,
-  onImportPeople,
   onOpenAbsences,
   onImportAbsences,
   onOpenManutenciones,
@@ -215,7 +175,6 @@ export function TicketRestauranteWorkflow({
   onImportManutenciones,
   onOpenMonthlyCalculation,
   onOpenContribution,
-  onOpenAnnualBalance,
   onReviewChange,
 }: TicketRestauranteWorkflowProps) {
   const [showOrderDetail, setShowOrderDetail] = useState(false);
@@ -304,13 +263,16 @@ export function TicketRestauranteWorkflow({
         </div>
       </section>
 
-      <section className="grid grid-cols-2 gap-2 lg:grid-cols-5">
+      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-metro-border bg-metro-panel p-3">
+        <div className="flex items-center gap-2"><NextIcon className="h-5 w-5 text-red-300"/><div><p className="text-[10px] font-bold uppercase text-metro-muted">{nextAction.eyebrow}</p><p className="text-sm font-extrabold text-metro-text">{nextAction.title}</p><p className="max-w-3xl text-[11px] text-metro-secondary">{nextAction.detail}</p></div></div>
+        <button type="button" onClick={nextAction.onClick} className="inline-flex items-center gap-2 rounded-lg bg-metro-red px-3 py-2 text-xs font-bold text-white">{nextAction.button}<ArrowRight size={15}/></button>
+      </section>
+
+      <section className="grid gap-2 sm:grid-cols-3">
         {([
           {title:'Personas activas', value:formatInteger(activePeople), Icon:Users, action:onOpenPeople},
           {title:'Calendarios activos',value:formatInteger(activeCalendars), Icon:CalendarDays,action:onOpenCalendars},
           {title:'Precio del ticket',value:formatMoney(effectiveTicketPrice)+' €',Icon:Ticket,action:onOpenPrice},
-          {title:'Tickets calculados',value:formatInteger(calculation.totals.ticketsFinales),Icon:Calculator,action:onOpenMonthlyCalculation},
-          {title:'Importe calculado',value:formatMoney(calculation.totals.importe)+' €',Icon:Euro,action:onOpenMonthlyCalculation},
         ]).map(({title,value,Icon,action})=><button type="button" key={title} onClick={action} className="flex min-w-0 items-center gap-2 rounded-xl border border-metro-border bg-metro-panel p-3 text-left shadow-card transition hover:border-metro-red/50">
           <span className="rounded-lg bg-metro-red/10 p-2 text-red-300"><Icon size={18}/></span><span className="min-w-0"><span className="block text-[11px] text-metro-muted">{title}</span><strong className="block truncate text-lg text-metro-text">{value}</strong></span>
         </button>)}
@@ -403,61 +365,17 @@ export function TicketRestauranteWorkflow({
         </div>
       </section>
 
-      <section className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-metro-border bg-metro-panel p-3">
-        <div className="flex items-center gap-2"><NextIcon className="h-5 w-5 text-red-300"/><div><p className="text-[10px] font-bold uppercase text-metro-muted">{nextAction.eyebrow}</p><p className="text-sm font-extrabold text-metro-text">{nextAction.title}</p><p className="max-w-3xl text-[11px] text-metro-secondary">{nextAction.detail}</p></div></div>
-        <button type="button" onClick={nextAction.onClick} className="inline-flex items-center gap-2 rounded-lg bg-metro-red px-3 py-2 text-xs font-bold text-white">{nextAction.button}<ArrowRight size={15}/></button>
-      </section>
 
-      <div className="grid gap-3 xl:grid-cols-[3fr_2fr]">
-        <section className="rounded-xl border border-metro-border bg-metro-panel p-3 shadow-card">
-          <h3 className="mb-2 text-sm font-extrabold text-metro-text">Accesos rápidos</h3>
-          <div className="grid gap-2 sm:grid-cols-2 2xl:grid-cols-4">
-            <AdvancedAction icon={CalendarDays} title="Calendarios" detail="Configurar días" onClick={onOpenCalendars}/>
-            <AdvancedAction icon={Users} title="Personas" detail="Derecho al ticket" onClick={onOpenPeople}/>
-            <AdvancedAction icon={FileSpreadsheet} title="Ausencias" detail="Revisar registros" onClick={onOpenAbsences}/>
-            <AdvancedAction icon={Utensils} title="Manutenciones" detail="Revisar gastos" onClick={onOpenManutenciones}/>
-            <AdvancedAction icon={ReceiptText} title="Deudas y ajustes" detail="Regularizaciones" onClick={onOpenManualDebt}/>
-            <AdvancedAction icon={BarChart3} title="Balance anual" detail="Detalle por mes" onClick={onOpenAnnualBalance}/>
-            <AdvancedAction icon={Euro} title="Precio del ticket" detail="Histórico de precios" onClick={onOpenPrice}/>
-            <AdvancedAction icon={Settings} title="Reglas de cálculo" detail="Parámetros" onClick={onOpenRules}/>
-          </div>
-        </section>
-        <section className="rounded-xl border border-metro-border bg-metro-panel p-3 shadow-card">
-          <h3 className="mb-2 text-sm font-extrabold text-metro-text">Avisos y control</h3>
-          <div className="space-y-2 text-xs">
-            {!absencesReviewed&&<button type="button" onClick={onOpenAbsences} className="block w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-left text-amber-300">Ausencias pendientes de revisión</button>}
-            {!manutencionesReviewed&&<button type="button" onClick={onOpenManutenciones} className="block w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-left text-amber-300">Manutenciones pendientes de revisión</button>}
-            {!manualDebtsReviewed&&<button type="button" onClick={onOpenManualDebt} className="block w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-left text-amber-300">Deudas y ajustes sin revisar</button>}
-            {readyForOrder&&<p className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2 text-emerald-300">Controles revisados. {orderRegistered?'Pedido registrado.':'Pedido listo para validación.'}</p>}
-          </div>
-        </section>
-      </div>
-      <button type="button" onClick={onOpenAnnualBalance} className="flex w-full items-center justify-between rounded-xl border border-metro-border bg-metro-panel p-3 text-left text-metro-text hover:border-metro-red/40"><span className="flex items-center gap-2"><BarChart3 size={20} className="text-red-300"/><span><strong className="block text-sm">Balance anual {year}</strong><span className="text-[11px] text-metro-muted">Evolución mensual, acumulados y detalle por persona</span></span></span><ArrowRight size={17}/></button>
 
-      <details className="group rounded-2xl border border-metro-border bg-metro-panel shadow-card">
-        <summary className="flex cursor-pointer list-none items-center justify-between gap-3 px-4 py-3.5 [&::-webkit-details-marker]:hidden">
-          <div className="flex items-center gap-3">
-            <span className="grid h-9 w-9 place-items-center rounded-lg bg-metro-surface text-metro-secondary"><Settings className="h-4 w-4" /></span>
-            <div>
-              <p className="text-[13px] font-extrabold text-metro-text">Importaciones y herramientas avanzadas</p>
-              <p className="mt-0.5 text-xs text-metro-muted">Calendarios, personas, precio, reglas y accesos de mantenimiento.</p>
-            </div>
-          </div>
-          <ChevronDown className="h-4 w-4 shrink-0 text-metro-muted transition group-open:rotate-180" />
-        </summary>
-        <div className="border-t border-metro-border px-4 py-4">
-          <div className="grid gap-2 sm:grid-cols-2 xl:grid-cols-4">
-            <AdvancedAction icon={CalendarDays} title="Calendarios" detail={`${activeCalendars} activos. Mantén aquí la base anual.`} onClick={onOpenCalendars} />
-            <AdvancedAction icon={Users} title="Personas" detail={`${activePeople} activas · ${inactivePeople} inactivas.`} onClick={onOpenPeople} />
-            <AdvancedAction icon={Upload} title="Importar personas" detail="Actualiza en bloque las personas con derecho." onClick={onImportPeople} />
-            <AdvancedAction icon={Euro} title="Precio del ticket" detail={`Precio aplicado: ${formatMoney(effectiveTicketPrice)} €.`} onClick={onOpenPrice} />
-            <AdvancedAction icon={Settings} title="Reglas de cálculo" detail="Fechas, deuda y reglas generales del módulo." onClick={onOpenRules} />
-            <AdvancedAction icon={FileSpreadsheet} title="Todas las ausencias" detail="Consulta, corrige o elimina registros importados." onClick={onOpenAbsences} />
-            <AdvancedAction icon={Utensils} title="Todas las manutenciones" detail="Consulta las notas de gasto que afectan a ticket." onClick={onOpenManutenciones} />
-            <AdvancedAction icon={ReceiptText} title="Deudas y regularizaciones" detail="Gestiona deuda manual y correcciones de saldo." onClick={onOpenManualDebt} />
-          </div>
+      <section className="rounded-xl border border-metro-border bg-metro-panel p-3 shadow-card">
+        <h3 className="mb-2 text-sm font-extrabold text-metro-text">Avisos y control</h3>
+        <div className="space-y-2 text-xs">
+          {!absencesReviewed&&<button type="button" onClick={onOpenAbsences} className="block w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-left text-amber-300">Ausencias pendientes de revisión</button>}
+          {!manutencionesReviewed&&<button type="button" onClick={onOpenManutenciones} className="block w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-left text-amber-300">Manutenciones pendientes de revisión</button>}
+          {!manualDebtsReviewed&&<button type="button" onClick={onOpenManualDebt} className="block w-full rounded-lg border border-amber-500/25 bg-amber-500/5 p-2 text-left text-amber-300">Deudas y ajustes sin revisar</button>}
+          {readyForOrder&&<p className="rounded-lg border border-emerald-500/25 bg-emerald-500/5 p-2 text-emerald-300">Controles revisados. {orderRegistered?'Pedido registrado.':'Pedido listo para validación.'}</p>}
         </div>
-      </details>
+      </section>
     </div>
   );
 }

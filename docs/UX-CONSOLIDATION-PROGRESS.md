@@ -20,8 +20,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 04 | Protección de borradores y navegación | integrada | [#637](https://github.com/josebasegura-JAS/TrAccion/pull/637) | `538f6e4143ca742026a46946e3478b936bc3e2eb` |
 | 05 | Contratos funcionales y UX | integrada | [#638](https://github.com/josebasegura-JAS/TrAccion/pull/638) | `5ddadba35d9c3bf52be450680ca2bd3dda169f03` |
 | 06 | Patrones de pantalla y componentes | integrada | [#639](https://github.com/josebasegura-JAS/TrAccion/pull/639) | `3534efc0773ac2711de00410ee29ab5979a02ab5` |
-| 07 | Feedback y estados | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/07-feedback-estados) | — |
-| 08 | Ticket Restaurante · reorganización principal | pendiente | — | — |
+| 07 | Feedback y estados | integrada | [#640](https://github.com/josebasegura-JAS/TrAccion/pull/640) | `6ade562e4478bc6518cc9cf8dfdb883082e77233` |
+| 08 | Ticket Restaurante · reorganización principal | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/08-ticket-navegacion) | — |
 | 09 | Ticket Restaurante · integración de entradas | pendiente | — | — |
 | 10 | Ticket Restaurante · gestión por excepciones y pedido | pendiente | — | — |
 | 11 | Lotería | pendiente | — | — |
@@ -89,3 +89,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - El indicador global conserva los errores recientes de otra clave durante su ventana de lectura, incluso si termina un guardado independiente. Se respetan los eventos silenciosos, conflictos, plazos y avisos persistentes existentes.
 - Se añaden pruebas de regresión de ambos componentes. Revisión estática realizada; pendiente GitHub Actions. No se modifica SQLite, ni la política de persistencia ni las reglas de negocio.
 - Siguiente actuación tras validar e integrar: Ticket Restaurante, reorganización principal (08).
+- Las seis nuevas pruebas pasaron en CI. Dos pruebas preexistentes de importación atómica de personas agotaron 5 s; se relanzaron los jobs fallidos sin modificar código. [Validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47328429673) y PR #640 integrada.
+
+## 08 · Ticket Restaurante: reorganización principal
+
+- Navegación visible desde la portada y desde todos los paneles: Gestión mensual, Consultas e histórico y Configuración. Las subsecciones se muestran solo en el área correspondiente, sin scroll horizontal obligatorio.
+- Se prioriza la siguiente actuación tras el selector de periodo. Se retiran accesos repetidos y métricas duplicadas; las herramientas de configuración, importación de personas, cotización y balance siguen accesibles en sus paneles.
+- Se mantienen los periodos, controles de revisión, formularios, cálculos, exportaciones, locks, confirmaciones, datos y snapshots. Las vistas de consulta siguen independientes. Se adapta la ayuda y los accesos de las pruebas E2E sin eliminar aserciones; se añaden pruebas unitarias de navegación.
+- Revisión estática realizada; pendiente GitHub Actions y comprobación visual en Windows. Siguiente actuación: integración de entradas mensuales (09).

@@ -1,6 +1,5 @@
-import { Euro } from 'lucide-react';
+import { Euro, Settings } from 'lucide-react';
 import { ActionButton } from '../../../components/ui/ActionButton';
-import { SubviewButton } from './TicketRestauranteCalendarPanels';
 
 export type TicketRestauranteSubview =
   | 'calendarios'
@@ -13,113 +12,107 @@ export type TicketRestauranteSubview =
   | 'balanceAnual'
   | 'tiposAusencia';
 
-type SubviewItem = { id: TicketRestauranteSubview; label: string };
+type SectionId = 'monthly' | 'history' | 'configuration';
+type Subview = TicketRestauranteSubview | null;
+type SubviewItem = { id: Subview; label: string };
+type Section = { id: SectionId; label: string; defaultView: Subview; items: readonly SubviewItem[] };
 
-const OPERATIVA: SubviewItem[] = [
-  { id: 'computoMensual', label: 'Pedido mensual' },
-  { id: 'ausencias', label: 'Ausencias' },
-  { id: 'manutenciones', label: 'Manutenciones' },
-  { id: 'deudaManual', label: 'Deudas' },
+const SECTIONS: readonly Section[] = [
+  {
+    id: 'monthly',
+    label: 'Gestión mensual',
+    defaultView: null,
+    items: [
+      { id: null, label: 'Resumen mensual' },
+      { id: 'computoMensual', label: 'Pedido mensual' },
+      { id: 'ausencias', label: 'Ausencias' },
+      { id: 'manutenciones', label: 'Manutenciones' },
+      { id: 'deudaManual', label: 'Deudas y ajustes' },
+    ],
+  },
+  {
+    id: 'history',
+    label: 'Consultas e histórico',
+    defaultView: 'computoCotizacion',
+    items: [
+      { id: 'computoCotizacion', label: 'Cotización' },
+      { id: 'balanceAnual', label: 'Balance anual' },
+    ],
+  },
+  {
+    id: 'configuration',
+    label: 'Configuración',
+    defaultView: 'personas',
+    items: [
+      { id: 'personas', label: 'Personas' },
+      { id: 'calendarios', label: 'Calendarios' },
+      { id: 'tiposAusencia', label: 'Tipos de ausencia' },
+    ],
+  },
 ];
-
-const DATOS_BASE: SubviewItem[] = [
-  { id: 'personas', label: 'Personas' },
-  { id: 'calendarios', label: 'Calendarios' },
-  { id: 'tiposAusencia', label: 'Tipos ausencia' },
-];
-
-const CONSULTA: SubviewItem[] = [
-  { id: 'computoCotizacion', label: 'Cotización' },
-  { id: 'balanceAnual', label: 'Balance anual' },
-];
-
-function SubviewGroup({
-  activeSubview,
-  label,
-  items,
-  onChange,
-}: {
-  activeSubview: TicketRestauranteSubview;
-  label: string;
-  items: SubviewItem[];
-  onChange: (subview: TicketRestauranteSubview | null) => void;
-}) {
-  return (
-    <div className="flex shrink-0 items-center gap-1.5">
-      <span className="hidden whitespace-nowrap px-1 text-[10px] font-bold uppercase tracking-wide text-metro-muted 2xl:inline">
-        {label}
-      </span>
-      <div className="flex flex-nowrap gap-1">
-        {items.map((subview) => (
-          <SubviewButton
-            active={activeSubview === subview.id}
-            key={subview.id}
-            label={subview.label}
-            onClick={() => onChange(subview.id)}
-          />
-        ))}
-      </div>
-    </div>
-  );
-}
 
 export function TicketRestauranteSubviewNav({
   activeSubview,
   onChange,
   onOpenPrice,
+  onOpenRules,
 }: {
-  activeSubview: TicketRestauranteSubview;
-  onChange: (subview: TicketRestauranteSubview | null) => void;
+  activeSubview: Subview;
+  onChange: (subview: Subview) => void;
   onOpenPrice: () => void;
+  onOpenRules: () => void;
 }) {
+  const section = SECTIONS.find((item) => item.items.some((view) => view.id === activeSubview)) ?? SECTIONS[0];
+
   return (
     <nav
       aria-label="Secciones de Ticket Restaurante"
-      className="mb-3 flex min-w-0 items-center gap-2 rounded-xl border border-metro-border bg-metro-panel/70 p-2"
+      className="space-y-2 rounded-xl border border-metro-border bg-metro-panel/70 p-2"
     >
-      <div className="flex shrink-0 items-center border-r border-metro-border/70 pr-2">
-        <SubviewButton active={false} label="← Inicio" onClick={() => onChange(null)} />
+      <div className="flex flex-wrap gap-1.5" role="group" aria-label="Áreas de trabajo">
+        {SECTIONS.map((item) => (
+          <button
+            aria-pressed={section.id === item.id}
+            className={`min-w-0 flex-1 rounded-lg border px-3 py-2 text-sm font-bold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-metro-red ${
+              section.id === item.id
+                ? 'border-metro-red bg-metro-red text-white'
+                : 'border-metro-border bg-metro-surface text-metro-text hover:border-metro-red'
+            }`}
+            key={item.id}
+            onClick={() => onChange(item.id === section.id && item.id !== 'monthly' ? activeSubview : item.defaultView)}
+            type="button"
+          >
+            {item.label}
+          </button>
+        ))}
       </div>
-
-      <div
-        className="min-w-0 flex-1 overflow-x-auto overscroll-x-contain"
-        tabIndex={0}
-        aria-label="Navegación de secciones"
-      >
-        <div className="flex min-w-max flex-nowrap items-center gap-x-3 pr-1">
-          <SubviewGroup
-            activeSubview={activeSubview}
-            items={OPERATIVA}
-            label="Operativa"
-            onChange={onChange}
-          />
-          <SubviewGroup
-            activeSubview={activeSubview}
-            items={DATOS_BASE}
-            label="Datos base"
-            onChange={onChange}
-          />
-          <SubviewGroup
-            activeSubview={activeSubview}
-            items={CONSULTA}
-            label="Consulta"
-            onChange={onChange}
-          />
+      {activeSubview !== null && (
+        <div className="flex flex-wrap items-center gap-2 border-t border-metro-border/70 pt-2">
+          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-1.5" role="group" aria-label={section.label}>
+            {section.items.map((item) => (
+              <button
+                aria-current={activeSubview === item.id ? 'page' : undefined}
+                className={`rounded-lg border px-3 py-1.5 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-metro-red ${
+                  activeSubview === item.id
+                    ? 'border-metro-red/60 bg-metro-red/10 text-metro-text'
+                    : 'border-metro-border bg-metro-surface text-metro-muted hover:border-metro-red hover:text-metro-text'
+                }`}
+                key={item.id ?? 'summary'}
+                onClick={() => onChange(item.id)}
+                type="button"
+              >
+                {item.label}
+              </button>
+            ))}
+          </div>
+          {section.id === 'configuration' && (
+            <div className="ml-auto flex flex-wrap items-center gap-1.5">
+              <ActionButton icon={Euro} onClick={onOpenPrice} variant="secondary">Precio del ticket</ActionButton>
+              <ActionButton icon={Settings} onClick={onOpenRules} variant="secondary">Reglas de cálculo</ActionButton>
+            </div>
+          )}
         </div>
-      </div>
-
-      <div className="flex shrink-0 items-center border-l border-metro-border/70 pl-2">
-        <ActionButton
-          icon={Euro}
-          iconOnly={false}
-          onClick={onOpenPrice}
-          size="sm"
-          variant="secondary"
-        >
-          <span className="hidden xl:inline">Precio ticket</span>
-          <span className="xl:hidden">Precio</span>
-        </ActionButton>
-      </div>
+      )}
     </nav>
   );
 }

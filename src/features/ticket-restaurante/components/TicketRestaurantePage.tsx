@@ -381,7 +381,6 @@ export function TicketRestaurantePage({
     () => visiblePeople.filter((person) => person.activo).length,
     [visiblePeople],
   );
-  const workflowInactivePeople = visiblePeople.length - workflowActivePeople;
   const workflowReview = useMemo(
     () => getTicketMonthlyWorkflowReview(config, calculationYear, calculationMonth),
     [calculationMonth, calculationYear, config],
@@ -1248,13 +1247,12 @@ export function TicketRestaurantePage({
         type="file"
       />
 
-      {activeSubview ? (
-        <TicketRestauranteSubviewNav
-          activeSubview={activeSubview}
-          onChange={setActiveSubview}
-          onOpenPrice={() => setIsPriceModalOpen(true)}
-        />
-      ) : null}
+      <TicketRestauranteSubviewNav
+        activeSubview={activeSubview}
+        onChange={setActiveSubview}
+        onOpenPrice={() => setIsPriceModalOpen(true)}
+        onOpenRules={() => setIsRulesModalOpen(true)}
+      />
 
       {activeSubview === null ? (
         <TicketRestauranteWorkflow
@@ -1282,7 +1280,6 @@ export function TicketRestaurantePage({
             return initial.totalTickets + movements.reduce((sum, item) => sum + item.tickets, 0);
           })()}
           effectiveTicketPrice={getEffectiveTicketPrice(config, calculationYear, calculationMonth)}
-          inactivePeople={workflowInactivePeople}
           manutencionCount={workflowManutencionCount}
           manutencionesReviewed={workflowReview.manutencionesReviewed}
           manualDebtCount={(config.manualDebts ?? []).filter((debt) => !debt.cancelledAt).length}
@@ -1296,21 +1293,15 @@ export function TicketRestaurantePage({
             openWorkflowManutenciones();
             manutencionesFileInputRef.current?.click();
           }}
-          onImportPeople={() => {
-            setActiveSubview('personas');
-            peopleFileInputRef.current?.click();
-          }}
           onPeriodChange={selectWorkflowOrderPeriod}
           onOpenAbsences={openWorkflowAbsences}
           onOpenCalendars={() => setActiveSubview('calendarios')}
           onOpenContribution={() => setActiveSubview('computoCotizacion')}
-          onOpenAnnualBalance={() => setActiveSubview('balanceAnual')}
           onOpenManutenciones={openWorkflowManutenciones}
           onOpenManualDebt={() => setActiveSubview('deudaManual')}
           onOpenMonthlyCalculation={() => setActiveSubview('computoMensual')}
           onOpenPeople={() => setActiveSubview('personas')}
           onOpenPrice={() => setIsPriceModalOpen(true)}
-          onOpenRules={() => setIsRulesModalOpen(true)}
           onReviewChange={(kind, checked) => void handleWorkflowReviewChange(kind, checked)}
           year={calculationYear}
         />

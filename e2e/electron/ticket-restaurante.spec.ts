@@ -10,7 +10,9 @@ const TICKET_RESTAURANTE_GROUP = 'Herramientas';
 const TICKET_RESTAURANTE_MODULE = 'Ticket Restaurante';
 
 async function openCalendars(page: Page): Promise<void> {
-  await page.getByRole('button', { name: /^Calendarios\s+Configurar días$/ }).click();
+  const sections = page.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' });
+  await sections.getByRole('button', { name: 'Configuración', exact: true }).click();
+  await sections.getByRole('button', { name: 'Calendarios', exact: true }).click();
   await expect(page.getByLabel('Nombre calendario')).toBeVisible();
 }
 
@@ -210,17 +212,17 @@ test('Ticket Restaurante conserva periodos distintos para pedido, manutenciones 
     const sections = page.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' });
     const contributionMonth = page.getByRole('combobox', { name: 'Selector mes cálculo' });
     const contributionYear = page.getByRole('spinbutton', { name: 'Selector mes cálculo año' });
-    await sections.getByRole('button', { name: 'Cotización', exact: true }).click();
+    await sections.getByRole('button', { name: 'Consultas e histórico', exact: true }).click();
     await contributionYear.fill('2025');
     await contributionMonth.selectOption('8');
-    await sections.getByRole('button', { name: '← Inicio', exact: true }).click();
+    await sections.getByRole('button', { name: 'Gestión mensual', exact: true }).click();
     await expect(orderYear).toHaveValue('2027');
     await expect(orderMonth).toHaveValue('1');
 
     await openExpenses.click();
     await expect(expenseMonth).toHaveValue('1');
     await expect(expenseYear).toHaveValue('2027');
-    await sections.getByRole('button', { name: 'Cotización', exact: true }).click();
+    await sections.getByRole('button', { name: 'Consultas e histórico', exact: true }).click();
     await expect(contributionYear).toHaveValue('2025');
     await expect(contributionMonth).toHaveValue('8');
   } finally {
