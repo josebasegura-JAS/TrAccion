@@ -17,7 +17,7 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 01 | Ticket Restaurante · periodos de revisión | integrada | [#634](https://github.com/josebasegura-JAS/TrAccion/pull/634) | `fc2a2233f5b918b2021d5f3edf062f3792e53849` |
 | 02 | Ticket Restaurante · contexto temporal | integrada | [#635](https://github.com/josebasegura-JAS/TrAccion/pull/635) | `1a7abe7f771452b7a32d1d75a8d7c000577e07f9` |
 | 03 | Ticket Restaurante · prevención de errores | integrada | [#636](https://github.com/josebasegura-JAS/TrAccion/pull/636) | `746ff49c193a76dd89334f918ac7f4bc013846ea` |
-| 04 | Protección de borradores y navegación | validando | — | — |
+| 04 | Protección de borradores y navegación | validando | [#637](https://github.com/josebasegura-JAS/TrAccion/pull/637) | — |
 | 05 | Contratos funcionales y UX | pendiente | — | — |
 | 06 | Patrones de pantalla y componentes | pendiente | — | — |
 | 07 | Feedback y estados | pendiente | — | — |
