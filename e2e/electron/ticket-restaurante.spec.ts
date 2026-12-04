@@ -208,6 +208,16 @@ test('Ticket Restaurante conserva periodos distintos para pedido, manutenciones 
     await page.getByRole('button', { name: 'Mes anterior', exact: true }).click();
     await expect(expenseMonth).toHaveValue('12');
     await expect(expenseYear).toHaveValue('2026');
+    const review = page.getByRole('checkbox', { name: 'Marcar manutenciones como revisadas', exact: true });
+    const reviewPanel = page.getByRole('region', { name: 'Revisión de manutenciones' });
+    await expect(review).not.toBeVisible();
+    await expect(reviewPanel).toContainText('Diciembre 2026');
+    await reviewPanel.getByRole('button', { name: 'Volver al periodo de revisión', exact: true }).click();
+    await expect(expenseMonth).toHaveValue('1');
+    await expect(expenseYear).toHaveValue('2027');
+    await review.check();
+    await expect(review).toBeChecked();
+    await expect(review).toBeEnabled();
 
     const sections = page.getByRole('navigation', { name: 'Secciones de Ticket Restaurante' });
     const contributionMonth = page.getByRole('combobox', { name: 'Selector mes cálculo' });
