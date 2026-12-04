@@ -1,4 +1,4 @@
-import { mkdtempSync, readdirSync, rmSync, writeFileSync } from 'node:fs';
+import { existsSync, mkdirSync, mkdtempSync, readFileSync, readdirSync, rmSync, symlinkSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import path from 'node:path';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
@@ -129,6 +129,37 @@ describe('localBackupService - cierre sin backup redundante', () => {
     await flushing;
     expect(service.getRestartSafetySnapshot().activeBackupOperations).toBe(0);
     expect(service.getRestartSafetySnapshot().pendingBackupRevisions).toBe(0);
+  });
+
+  it('no publica una copia anterior cuando falla la instantánea actual', async () => {
+    const backupDirectory = path.join(testPaths.userData, 'sqlite-local-backup');
+    mkdirSync(backupDirectory, { recursive: true });
+    const previous = path.join(backupDirectory, 'traccion-local-backup.sqlite');
+    writeFileSync(previous, 'anterior');
+    rmSync(databasePath);
+    const service = createLocalBackupService(buildDependencies(databasePath));
+    await expect(service.createManualLocalBackup()).rejects.toThrow('copia SQLite manual');
+    expect(readFileSync(previous, 'utf8')).toBe('anterior');
+    expect(readdirSync(rootDir).filter(name => /^traccion-backup-/.test(name))).toEqual([]);
+    expect(existsSync(databasePath + '.backup-coordination.json')).toBe(false);
+  });
+
+  it('PRUEBAS rechaza una carpeta de backups redirigida antes de escribir', async () => {
+    const original = process.argv;
+    const external = path.join(rootDir, 'produccion');
+    mkdirSync(external);
+    mkdirSync(testPaths.userData);
+    const sentinel = path.join(external, 'traccion-local-backup.json');
+    writeFileSync(sentinel, 'no modificar');
+    symlinkSync(external, path.join(testPaths.userData, 'sqlite-local-backup'), 'junction');
+    try {
+      process.argv = [...original.filter(arg => !arg.startsWith('--traccion-env')), '--traccion-env=test'];
+      const service = createLocalBackupService(buildDependencies(databasePath));
+      await expect(service.createManualLocalBackup()).rejects.toThrow('PRUEBAS');
+      await expect(service.listLocalBackups()).rejects.toThrow('PRUEBAS');
+      expect(readFileSync(sentinel, 'utf8')).toBe('no modificar');
+      expect(readdirSync(external)).toEqual(['traccion-local-backup.json']);
+    } finally { process.argv = original; }
   });
 
   it('no crea backup de cierre si la sesión no ha modificado nada', async () => {

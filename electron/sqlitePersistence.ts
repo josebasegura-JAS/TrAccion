@@ -681,6 +681,9 @@ async function safeDatabaseOperation<T>(
     throw new Error(SQLITE_HEALTH_BUSY_STATUS_MESSAGE);
   }
   const currentStatus = getSqliteStatus();
+  if (!currentStatus.ready || currentStatus.phase !== 'active' || currentStatus.isDefaultPath) {
+    return fallback(currentStatus, currentStatus.message ?? 'SQLite no disponible.');
+  }
 
   for (let attempt = 0; attempt <= SQLITE_BUSY_RETRY_DELAYS_MS.length; attempt += 1) {
     try {

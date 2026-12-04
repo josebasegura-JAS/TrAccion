@@ -1,5 +1,6 @@
+import { getTraccionEnvironment } from './traccionEnvironment.js';
 import { app } from 'electron';
-import { copyFile, mkdir, readdir, stat, unlink } from 'node:fs/promises';
+import { copyFile, lstat, mkdir, readdir, realpath, stat, unlink } from 'node:fs/promises';
 import path from 'node:path';
 import {
   LOCAL_BACKUP_DATABASE_FILE_NAME,
@@ -17,6 +18,40 @@ const LOCAL_SHUTDOWN_BACKUP_RETENTION_COUNT = 3;
 export const SHARED_SQLITE_BACKUP_RETENTION_COUNT = 3;
 export const LOCAL_ROTATED_BACKUP_MIN_INTERVAL_MS = 15 * 60 * 1000;
 export const DAILY_LOCAL_BACKUP_DIRECTORY_NAME = 'sqlite-daily-backup';
+
+/** PRUEBAS: no seguir junctions, enlaces ni hardlinks en destinos de respaldo. */
+export async function assertTestBackupDirectory(directory: string): Promise<void> {
+  if (getTraccionEnvironment() !== 'test') return;
+  let current = path.resolve(directory);
+  for (;;) {
+    try {
+      const entry = await lstat(current);
+      if (entry.isSymbolicLink() || !entry.isDirectory()) throw new Error('Ruta de respaldo PRUEBAS no segura: ' + current);
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+    }
+    const parent = path.dirname(current);
+    if (parent === current) break;
+    current = parent;
+  }
+  try {
+    const physical = await realpath(directory);
+    if (path.relative(path.resolve(directory), physical) !== '') throw new Error('Ruta de respaldo PRUEBAS redirigida.');
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
+
+export async function assertTestBackupFile(file: string): Promise<void> {
+  if (getTraccionEnvironment() !== 'test') return;
+  await assertTestBackupDirectory(path.dirname(file));
+  try {
+    const entry = await lstat(file);
+    if (!entry.isFile() || entry.isSymbolicLink() || entry.nlink > 1) throw new Error('Archivo de respaldo PRUEBAS no seguro: ' + file);
+  } catch (error) {
+    if ((error as NodeJS.ErrnoException).code !== 'ENOENT') throw error;
+  }
+}
 
 export function getLocalBackupDirectory(): string {
   return path.join(app.getPath('userData'), LOCAL_BACKUP_DIRECTORY_NAME);
@@ -55,7 +90,7 @@ export function getShutdownLocalBackupJsonPath(timestamp: string): string {
 }
 
 export async function getDailyLocalBackupDirectory(preferences: DatabasePreferences): Promise<string> {
-  return preferences.dailyLocalBackupDirectoryPath
+  return getTraccionEnvironment() !== 'test' && preferences.dailyLocalBackupDirectoryPath
     ? preferences.dailyLocalBackupDirectoryPath
     : path.join(app.getPath('userData'), DAILY_LOCAL_BACKUP_DIRECTORY_NAME);
 }
@@ -78,6 +113,7 @@ async function pruneBackupsInDirectory(
   extension: 'sqlite' | 'json',
   retentionCount: number,
 ): Promise<void> {
+  await assertTestBackupDirectory(backupDirectory);
   const suffix = `.${extension}`;
   const entries = await readdir(backupDirectory).catch(() => []);
   const backups = entries
@@ -124,6 +160,7 @@ export async function backupSqliteDatabase(
   databasePath: string,
   destinationPath: string,
 ): Promise<'native' | 'copy'> {
+  await assertTestBackupFile(destinationPath);
   const databaseWithBackup = database as DatabaseWithBackup | null;
   if (databaseWithBackup && typeof databaseWithBackup.backup === 'function') {
     try {
@@ -140,6 +177,7 @@ export async function backupSqliteDatabase(
 
 export async function pruneSharedSqliteBackups(databasePath: string): Promise<void> {
   const backupDirectory = path.dirname(databasePath);
+  await assertTestBackupDirectory(backupDirectory);
   const entries = await readdir(backupDirectory).catch(() => []);
   const backups = entries.filter(isSharedSqliteBackupFileName).sort().reverse();
 
@@ -155,7 +193,9 @@ export async function writeSharedSqliteBackup(
   timestamp: string,
   sourceSnapshotPath: string = databasePath,
 ): Promise<void> {
-  await copyFile(sourceSnapshotPath, getSharedSqliteBackupPath(databasePath, timestamp));
+  const destination = getSharedSqliteBackupPath(databasePath, timestamp);
+  await assertTestBackupFile(destination);
+  await copyFile(sourceSnapshotPath, destination);
   await pruneSharedSqliteBackups(databasePath);
 }
 
@@ -171,6 +211,7 @@ export async function pruneDailyLocalBackups(
   today: Date,
   getDailyLocalBackupWeekdayName: (date: Date) => string,
 ): Promise<void> {
+  await assertTestBackupDirectory(directory);
   const keptWeekdayNames = new Set<string>();
   for (let offset = 0; offset < retentionDays; offset += 1) {
     const date = new Date(today);
@@ -211,11 +252,14 @@ export async function writeDailyLocalBackup(
   const directory = await getDailyLocalBackupDirectory(preferences);
 
   try {
+    await assertTestBackupDirectory(directory);
     await mkdir(directory, { recursive: true });
 
     const today = new Date();
     const todayWeekdayName = getDailyLocalBackupWeekdayName(today);
-    await copyFile(sourceSnapshotPath, getDailyLocalBackupDatabasePath(directory, todayWeekdayName));
+    const destination = getDailyLocalBackupDatabasePath(directory, todayWeekdayName);
+    await assertTestBackupFile(destination);
+    await copyFile(sourceSnapshotPath, destination);
 
     await pruneDailyLocalBackups(directory, preferences.dailyLocalBackupRetentionDays, today, getDailyLocalBackupWeekdayName);
   } catch (error) {
@@ -225,6 +269,7 @@ export async function writeDailyLocalBackup(
 
 export async function getLatestRotatedLocalBackupTime(): Promise<number | null> {
   const backupDirectory = getLocalBackupDirectory();
+  await assertTestBackupDirectory(backupDirectory);
   const entries = await readdir(backupDirectory).catch(() => []);
   const rotatedSqliteBackups = entries.filter(
     (entry) => entry.startsWith('traccion-local-backup-') && entry.endsWith('.sqlite'),
