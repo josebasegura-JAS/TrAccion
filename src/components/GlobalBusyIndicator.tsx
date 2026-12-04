@@ -126,11 +126,11 @@ export function GlobalBusyIndicator() {
           readError: feedback.operation === 'read',
         });
         completionTimeoutRef.current = window.setTimeout(() => {
-            visibleErrorKey = null;
-            setState(pendingOperations.size > 0
-              ? { kind: 'unknown', message: 'Hay operaciones pendientes de confirmación…', slow: true }
-              : null);
-          }, ERROR_VISIBLE_MS);
+          visibleErrorKey = null;
+          setState(pendingOperations.size > 0
+            ? { kind: 'unknown', message: 'Hay operaciones pendientes de confirmación…', slow: true }
+            : null);
+        }, ERROR_VISIBLE_MS);
         return;
       }
 
