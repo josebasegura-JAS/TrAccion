@@ -20,6 +20,7 @@ import { EmployeeEditor } from './EmployeeEditor';
 import { type ModuleHelpSection } from './ModuleHelp';
 import { ActionButton } from './ui/ActionButton';
 import { PageHeader } from './ui/PageHeader';
+import { Toolbar } from './ui/Toolbar';
 import { SearchField } from './ui/SearchField';
 import { FilterSelect } from './ui/FilterSelect';
 import { CountBadge } from './ui/CountBadge';
@@ -177,23 +178,25 @@ export function PlantillaPage() {
         <PlantillaMetricCard detail="Puestos de nómina distintos" icon={BriefcaseBusiness} label="Puestos diferentes" tone="amber" value={puestosNomina.length} />
         <PlantillaMetricCard detail="Personas sin traducción de puesto" icon={Languages} label="Puesto EUS pendiente" tone="rose" value={emptyPuestoEusCount} />
       </div>
-      <div className="rounded-2xl border border-metro-border/80 bg-metro-panel/55 p-2.5 shadow-sm shadow-slate-950/20">
-        <div className="flex min-w-0 flex-wrap items-center gap-2">
-          <div className="flex min-w-0 flex-1 flex-wrap items-center gap-2">
+      <Toolbar
+        filters={
+          <>
             <SearchField onChange={(event) => setFilter('search', event.target.value)} onClear={() => setFilter('search', '')} placeholder="Buscar por empleado, nombre o correo..." value={filters.search} wrapperClassName="min-w-[300px] flex-1" />
             <FilterSelect allLabel="Todas las residencias" aria-label="Filtrar plantilla por residencia" onChange={(event) => setFilter('residencia', event.target.value)} options={residencias} value={filters.residencia} wrapperClassName="w-[190px]" />
             <FilterSelect allLabel="Todos los niveles" aria-label="Filtrar plantilla por nivel retributivo" onChange={(event) => setFilter('nivelRetributivo', event.target.value)} options={niveles} value={filters.nivelRetributivo} wrapperClassName="w-[180px]" />
             <FilterSelect allLabel="Todas las direcciones" aria-label="Filtrar plantilla por dirección" onChange={(event) => setFilter('direccionOrganizativa', event.target.value)} options={direcciones} value={filters.direccionOrganizativa} wrapperClassName="w-[190px]" />
-          </div>
-          <div className="ml-auto flex shrink-0 flex-wrap items-center justify-end gap-2">
+          </>
+        }
+        actions={
+          <>
             <input accept=".xlsx,.xls,.csv,.tsv,.txt" className="hidden" onChange={async (event) => { const file = event.target.files?.[0]; event.target.value = ''; if (!file) return; try { const preview = await analyzeEmployeeImportFile(file); setImportMessage(''); setImportMessageIsError(false); setPendingImportFile(file); setImportPreview(preview); } catch (error) { setImportMessageIsError(true); setImportMessage(error instanceof Error ? error.message : 'No se ha podido analizar la plantilla.'); } }} ref={fileInputRef} type="file" />
             <ActionButton iconOnly={false} onClick={() => fileInputRef.current?.click()} size="sm" variant="import">Importar Excel</ActionButton>
             <ActionButton icon={Languages} iconOnly={false} onClick={() => setTranslationsModalOpen(true)} size="sm" title={emptyPuestoEusCount === 0 ? 'Traducciones de puestos EUS' : `${emptyPuestoEusCount} personas tienen el Puesto EUS pendiente`} variant="secondary">Traducciones EUS{emptyPuestoEusCount > 0 ? ` (${emptyPuestoEusCount})` : ''}</ActionButton>
             <ActionButton icon={Download} iconOnly={false} onClick={() => void handleGenerateSampleExcel()} size="sm" title="Generar un Excel de muestra compatible con Plantilla" variant="secondary">Muestra</ActionButton>
             <ActionButton iconOnly={false} onClick={openCreateEditor} size="sm" variant="add">Nueva persona</ActionButton>
-          </div>
-        </div>
-      </div>
+          </>
+        }
+      />
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-300/10 bg-[#0e2239]/70 px-3 py-2 text-[11px] shadow-sm shadow-slate-950/15">
         <div className="flex min-w-0 items-center gap-2 text-slate-300"><Building2 className="shrink-0 text-sky-300" size={15} /><span className="font-bold text-slate-200">Dónde obtener el Excel:</span><span className="truncate text-slate-400">Lanzador → Expediente Personal → Consultas Generales → Datos personales</span></div>
         {activeFilterChips.length > 0 && <button className="inline-flex items-center gap-1 rounded-lg border border-metro-border bg-metro-panel px-2.5 py-1 text-[10px] font-bold text-metro-muted hover:border-metro-red hover:text-metro-text" onClick={clearActiveFilters} type="button"><RotateCcw size={12} /> Limpiar filtros</button>}
