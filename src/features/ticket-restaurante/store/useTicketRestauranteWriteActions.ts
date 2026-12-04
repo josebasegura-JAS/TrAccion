@@ -34,6 +34,10 @@ async function runGuarded<T extends { ok: boolean; message?: string }>(
   }
 }
 
+export type TicketConfigUpdate =
+  | TicketRestaurantConfig
+  | ((config: TicketRestaurantConfig) => TicketRestaurantConfig);
+
 export type CreateCalendarResult = { ok: true; id: string } | { ok: false; message: string };
 
 export type ImportPeopleResult = {
@@ -122,8 +126,13 @@ export function useTicketRestauranteWriteActions() {
       runGuarded(() => upsertPerson(draft), 'No se ha podido guardar la persona.'),
     removePerson: (empleado: string) =>
       runGuarded(() => removePerson(empleado), 'No se ha podido eliminar la persona.'),
-    updateConfig: (config: TicketRestaurantConfig) =>
-      runGuarded(() => updateConfig(config), 'No se ha podido guardar la configuración.'),
+    updateConfig: (update: TicketConfigUpdate) =>
+      runGuarded<{ ok: boolean; message?: string }>(async () => {
+        if (typeof update !== 'function') return updateConfig(update);
+        const current = useTicketRestauranteStore.getState().config;
+        const next = update(current);
+        return next === current ? { ok: true } : updateConfig(next);
+      }, 'No se ha podido guardar la configuración.'),
     saveManutenciones: (drafts: TicketManutencionDraft[]) =>
       runGuarded(() => saveManutenciones(drafts), 'No se han podido guardar las manutenciones.'),
     removeManutencion: (id: string) =>

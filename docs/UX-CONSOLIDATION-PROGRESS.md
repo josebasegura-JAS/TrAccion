@@ -15,8 +15,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | Orden | Actuación | Estado | PR | Commit integrado |
 | --- | --- | --- | --- | --- |
 | 01 | Ticket Restaurante · periodos de revisión | integrada | [#634](https://github.com/josebasegura-JAS/TrAccion/pull/634) | `fc2a2233f5b918b2021d5f3edf062f3792e53849` |
-| 02 | Ticket Restaurante · contexto temporal | validando | [#635](https://github.com/josebasegura-JAS/TrAccion/pull/635) | — |
-| 03 | Ticket Restaurante · prevención de errores | pendiente | — | — |
+| 02 | Ticket Restaurante · contexto temporal | integrada | [#635](https://github.com/josebasegura-JAS/TrAccion/pull/635) | `1a7abe7f771452b7a32d1d75a8d7c000577e07f9` |
+| 03 | Ticket Restaurante · prevención de errores | validando | — | — |
 | 04 | Protección de borradores y navegación | pendiente | — | — |
 | 05 | Contratos funcionales y UX | pendiente | — | — |
 | 06 | Patrones de pantalla y componentes | pendiente | — | — |
@@ -48,4 +48,12 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Los accesos de Inicio abren ausencias para el mes anterior al pedido y manutenciones para el mes del pedido. En cada listado se pueden consultar otros meses. Cotización conserva su propio filtro.
 - La imputación de manutenciones propone el periodo del listado y conserva la confirmación de mes antes de guardar.
 - Pasaron TypeScript, ESLint, build, 193 pruebas de Vitest del módulo, 1 prueba web y 12 pruebas de Electron.
-- Siguiente actuación tras validar e integrar esta PR: revisar confirmaciones, errores de guardado y feedback de operaciones económicas.
+- Pasaron los cuatro grupos de [GitHub Actions](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47312707872) y la validación integral en el último commit de la PR.
+
+## 03 · Prevención de errores
+
+- Antes de eliminar un movimiento se confirma su motivo y el número de tickets. La acción actualiza el total a partir de la configuración vigente bajo el lock de módulo.
+- Los errores de reactivación, ajustes y eliminación de movimientos se muestran al usuario. Los ajustes fallidos conservan su formulario.
+- Si se guardan o eliminan manutenciones pero falla la actualización de la revisión, el mensaje del listado indica ambos resultados. Las importaciones duplicadas conservan la revisión existente.
+- Pasaron TypeScript, ESLint, build, 194 pruebas de Vitest del módulo, 1 prueba web y 12 pruebas de Electron. La primera pasada de Electron perdió el formulario de Tareas tras una recarga de Vite durante la edición. La repetición con archivos fijos pasó toda la suite.
+- Siguiente actuación tras validar e integrar esta PR: comprobar la protección de borradores y la navegación.
