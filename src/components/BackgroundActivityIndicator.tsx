@@ -41,7 +41,7 @@ export function BackgroundActivityIndicator() {
 
   const extraCount = Math.max(0, activities.length - 1);
   return (
-    <div className="pointer-events-none fixed right-5 top-20 z-[120]" role="status" aria-live="polite" aria-label={current.label}>
+    <div className="pointer-events-none fixed bottom-5 left-[5.5rem] z-[120]" role="status" aria-live="polite" aria-label={current.label}>
       <div className="flex min-w-[300px] max-w-[390px] items-center gap-3 rounded-xl border border-sky-400/25 bg-slate-950/95 px-3.5 py-3 text-slate-100 shadow-xl backdrop-blur">
         <div className="relative flex h-9 w-9 shrink-0 items-center justify-center rounded-lg border border-sky-400/20 bg-sky-500/10 text-sky-300">
           <ActivityIcon activity={current} />
