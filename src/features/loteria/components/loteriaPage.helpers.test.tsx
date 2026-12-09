@@ -1,6 +1,7 @@
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { LotteryPhaseNav, SaveState } from './loteriaPage.helpers';
+import { LotteryPhaseNav, SaveState, SectionShell } from './loteriaPage.helpers';
+import { ActionButton } from '../../../components/ui/ActionButton';
 
 afterEach(cleanup);
 
@@ -67,4 +68,14 @@ describe('navegación de campaña', () => {
     expect(screen.getByText('Cambios sin guardar')).toBeInTheDocument();
     expect(screen.getByText('No se ha podido guardar la campaña.')).toBeInTheDocument();
   });
+});
+
+it('SectionShell no elimina acciones específicas del contenido', () => {
+  render(
+    <SectionShell title="Arqueos" subtitle="Registro de caja" actions={<ActionButton variant="secondary">Consultar</ActionButton>}>
+      <ActionButton variant="save">Guardar arqueo</ActionButton>
+    </SectionShell>,
+  );
+  expect(screen.getByRole('button', { name: 'Guardar arqueo' })).toBeInTheDocument();
+  expect(screen.getByRole('button', { name: 'Consultar' })).toBeInTheDocument();
 });
