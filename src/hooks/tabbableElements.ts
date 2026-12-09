@@ -1,11 +1,12 @@
 const FOCUSABLE_SELECTOR = [
   'a[href]', 'area[href]', 'button', 'input:not([type="hidden"])', 'select', 'textarea',
-  'iframe', 'object', 'embed', '[contenteditable="true"]', '[tabindex]',
+  'iframe', 'object', 'embed', 'summary', '[contenteditable="true"]', '[contenteditable="plaintext-only"]', '[tabindex]',
 ].join(',');
 
 /** No confundir elementos presentes en el DOM con controles utilizables por Tab. */
 export function isTabbable(element: HTMLElement): boolean {
-  if (element.tabIndex < 0 || element.matches(':disabled, input[type="hidden"]') ||
+  const implicitTabStop = !element.hasAttribute('tabindex') && element.matches('summary, [contenteditable="true"], [contenteditable="plaintext-only"]');
+  if ((!implicitTabStop && element.tabIndex < 0) || element.matches(':disabled, input[type="hidden"]') ||
     element.closest('[aria-hidden="true"], [inert], [hidden]')) return false;
   for (let ancestor: HTMLElement | null = element; ancestor; ancestor = ancestor.parentElement) {
     if (ancestor instanceof HTMLDetailsElement && !ancestor.open) {
@@ -22,5 +23,5 @@ export function getTabbableElements(container: HTMLElement): HTMLElement[] {
   return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR))
     .filter(isTabbable)
     // Los tabindex positivos preceden al orden natural. Array.sort es estable.
-    .sort((a, b) => (a.tabIndex || Number.MAX_SAFE_INTEGER) - (b.tabIndex || Number.MAX_SAFE_INTEGER));
+    .sort((a, b) => (a.tabIndex > 0 ? a.tabIndex : Number.MAX_SAFE_INTEGER) - (b.tabIndex > 0 ? b.tabIndex : Number.MAX_SAFE_INTEGER));
 }
