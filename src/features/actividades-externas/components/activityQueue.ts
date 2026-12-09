@@ -1,6 +1,6 @@
 import type { ActividadExterna, ActividadExternaEstado } from '../domain/actividadExterna';
 
-export type ActivityQueueFilter = 'todos' | 'porResolver' | 'porComunicar' | 'historico' | ActividadExternaEstado;
+export type ActivityQueueFilter = 'todos' | 'porTramitar' | 'porResolver' | 'porComunicar' | 'historico' | ActividadExternaEstado;
 
 export function activityCommunicationLabel(record: ActividadExterna): string {
   if (record.estado === 'pendiente' || record.estado === 'propuesta') return '—';
@@ -10,6 +10,7 @@ export function activityCommunicationLabel(record: ActividadExterna): string {
 export function matchesActivityQueue(record: ActividadExterna, filter: ActivityQueueFilter): boolean {
   switch (filter) {
     case 'todos': return true;
+    case 'porTramitar': return matchesActivityQueue(record, 'porResolver') || matchesActivityQueue(record, 'porComunicar');
     case 'porResolver': return record.estado === 'pendiente' || record.estado === 'propuesta';
     case 'porComunicar': return record.estado !== 'pendiente' && record.estado !== 'propuesta' && record.comunicacion !== 'confirmada';
     case 'historico': return record.estado === 'rechazada_rrll' || record.estado === 'denegada';
