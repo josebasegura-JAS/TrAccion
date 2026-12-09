@@ -23,8 +23,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 07 | Feedback y estados | integrada | [#640](https://github.com/josebasegura-JAS/TrAccion/pull/640) | `6ade562e4478bc6518cc9cf8dfdb883082e77233` |
 | 08 | Ticket Restaurante · reorganización principal | integrada | [#641](https://github.com/josebasegura-JAS/TrAccion/pull/641) | `166d94d7dfeda07e77869f00088b1311304923f3` |
 | 09 | Ticket Restaurante · integración de entradas | integrada | [#642](https://github.com/josebasegura-JAS/TrAccion/pull/642) | `ec7343302cb9dd7e8de81b9b71b59c036d80dbf2` |
-| 10 | Ticket Restaurante · gestión por excepciones y pedido | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/10-ticket-excepciones) | — |
-| 11 | Lotería | pendiente | — | — |
+| 10 | Ticket Restaurante · gestión por excepciones y pedido | integrada | [#643](https://github.com/josebasegura-JAS/TrAccion/pull/643) | `e2b533b86f24699413d97ad599ac18ad304f8f7c` |
+| 11 | Lotería | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/11-loteria) | — |
 | 12 | Teletrabajo | pendiente | — | — |
 | 13 | Comité, Paritaria, Actas y Coordinación | pendiente | — | — |
 | 14 | Actividades Externas y Especiales | pendiente | — | — |
@@ -113,3 +113,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Los filtros son exclusivamente de presentación: no se aplican al cálculo, al Excel A cargar, a las exportaciones completas ni a la fotografía registrada. Cotización conserva su tabla. Se distingue exportar, enviar externamente, registrar y gestionar movimientos. Se pide confirmar el registro del pedido realizado con su periodo y totales; no se exige cerrar revisiones ni se automatizan decisiones de negocio.
 - El contador de personas activas del resumen usa la población del mes calculado. El acceso a registrar movimientos se muestra en portada solo si hay pedido registrado.
 - Se añaden pruebas de filtrado y confirmación de pedido sin reducir la población registrada. Revisión estática; pendientes GitHub Actions. Por decisión del usuario, la prueba manual integral del EXE y el afinado visual se reservan para después de completar las 18 actuaciones. Siguiente: Lotería (11).
+- PR #643 integrada tras [validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48244257898).
+
+## 11 · Lotería
+
+- Un único guardado del borrador completo de campaña en la cabecera, con acceso flotante al salir del viewport. Se eliminan los guardados por etapa que persistían el mismo borrador. Arqueos y movimientos conservan sus acciones específicas y el bloqueo por cambios pendientes.
+- Navegación directa entre fases desde los paneles, pendiente de cobro junto a los controles de seguimiento y revisión del seguimiento desde su propio panel. Avisos de cierre con acceso a los controles que permiten resolver los pendientes, conservando las confirmaciones y las reglas de cierre y nueva campaña.
+- Se muestran los errores de guardado aunque haya un borrador pendiente. Se inhiben los guardados de campaña simultáneos desde la cabecera y las marcas de fase mientras hay una operación activa; se conservan los mecanismos de concurrencia y recuperación existentes.
+- Pruebas de navegación y feedback. Revisión estática; pendientes GitHub Actions y comprobación manual final. Sin cambios en cálculos, almacenamiento, Excel, Outlook ni histórico. Siguiente: Teletrabajo (12).

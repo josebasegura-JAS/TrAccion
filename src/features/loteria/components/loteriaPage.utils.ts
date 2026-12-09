@@ -37,7 +37,7 @@ export const LOTERIA_HELP_SECTIONS: ModuleHelpSection[] = [
       'Octubre · Participantes: da de alta personas de Plantilla o externas, indica cuántos décimos solicita cada una y prepara el aviso por CCO.',
       'Seguimiento · Cobros: revisa las cantidades solicitadas y registra los pagos por efectivo, Bizum o transferencia con fecha y observaciones.',
       'Cierre · Cuadre: comprueba sobrantes, pendientes de cobro, caja, Bizum y transferencias. Si hay descuadres o importes pendientes, TrAcción muestra advertencias y solicita confirmación expresa; para cerrar es necesario haber marcado previamente el seguimiento como revisado.',
-      'Si necesitas entrar directamente en otra fase, puedes hacerlo desde la barra de progreso. Guardar y exportar a Excel siguen disponibles en la cabecera.',
+      'Puedes cambiar de fase directamente desde la navegación de campaña. Guardar campaña guarda el borrador completo, no solo el apartado visible. La acción flotante aparece cuando el guardado de cabecera queda fuera de pantalla; los arqueos tienen su propio registro. Exportar Excel sigue disponible en la cabecera.',
     ],
   },
   {
