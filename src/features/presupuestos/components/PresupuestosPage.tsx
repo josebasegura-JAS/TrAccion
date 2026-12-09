@@ -5,6 +5,7 @@ import { ActionButton } from '../../../components/ui/ActionButton';
 import { Input, Select } from '../../../components/ui/Field';
 import { Field, Metric, Panel, WorkflowStep } from './PresupuestosPagePrimitives';
 import { cx } from './presupuestosClassNames';
+import { selectedScenarioForYear } from './budgetReviewContext';
 import { Notice } from '../../../components/ui/Notice';
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { useAppDialog } from '../../../hooks/useAppDialog';
@@ -102,10 +103,8 @@ export function PresupuestosPage() {
   const activeScenario =
     visibleScenarios.find((scenario) => scenario.id === activeScenarioId) ?? visibleScenarios[0] ?? null;
   const activeScenarioIdResolved = activeScenario?.id ?? '';
-  const selectedScenario =
-    yearScenarios.find((scenario) => scenario.selectedForExecution) ??
-    visibleScenarios.find((scenario) => scenario.selectedForExecution && scenario.year === activeScenario?.year) ??
-    null;
+  const selectedScenario = selectedScenarioForYear(visibleScenarios, comparisonYear);
+  const activeScenarioYear = activeScenario?.year;
 
   const activeManualItems = useMemo(
     () =>
@@ -116,8 +115,11 @@ export function PresupuestosPage() {
   );
 
   useEffect(() => {
+    if (activeScenarioYear !== undefined) setComparisonYear(activeScenarioYear);
+  }, [activeScenarioIdResolved, activeScenarioYear]);
+
+  useEffect(() => {
     if (!activeScenario) return;
-    setComparisonYear(activeScenario.year);
     setTicketAmount(activeScenario.ticketAmount);
     setTicketAbsenceA((activeScenario.ticketAbsenceRateA ?? 0.03) * 100);
     setTicketAbsenceB((activeScenario.ticketAbsenceRateB ?? 0.06) * 100);
@@ -298,6 +300,7 @@ export function PresupuestosPage() {
       return;
     }
     setActiveScenario(scenario.id);
+    setComparisonYear(scenario.year);
     setMessage(`${scenario.name} seleccionado y guardado como escenario a ejecutar para ${scenario.year}.`);
   };
 
@@ -421,6 +424,16 @@ export function PresupuestosPage() {
         <WorkflowStep number={4} title="Definitivo y ejecución" detail="Ajusta Dirección y controla el real." active={stage === 'execute'} done={executionDone} onClick={() => setStage('execute')} />
       </div>
 
+      {(stage === 'compare' || stage === 'execute') && (
+        <div className="flex flex-wrap items-end justify-between gap-3 rounded-xl border border-metro-border bg-metro-panel p-3">
+          <Field label="Ejercicio de comparación y ejecución">
+            <Select value={comparisonYear} onChange={(event) => setComparisonYear(Number(event.target.value))}>
+              {[...new Set([comparisonYear, ...visibleScenarios.map((scenario) => scenario.year)])].sort((a, b) => b - a).map((year) => <option key={year} value={year}>{year}</option>)}
+            </Select>
+          </Field>
+          <p className="text-sm text-metro-muted">Escenario elegido: <strong className="text-metro-text">{selectedScenario?.name ?? 'Ninguno para este ejercicio'}</strong></p>
+        </div>
+      )}
       {stage === 'scenario' && (
         <div className="grid gap-4 xl:grid-cols-[0.9fr_1.4fr]">
           <Panel title="Nuevo escenario" subtitle="Crea una alternativa presupuestaria para un ejercicio.">
@@ -641,14 +654,7 @@ export function PresupuestosPage() {
       {stage === 'compare' && (
         <div className="space-y-4">
           <Panel title="Comparativa de escenarios" subtitle="Todos los escenarios del ejercicio se comparan con la misma base de cálculo.">
-            <div className="mb-3 flex flex-wrap items-end justify-between gap-3">
-              <Field label="Ejercicio">
-                <Select value={comparisonYear} onChange={(event) => setComparisonYear(Number(event.target.value))}>
-                  {[...new Set(visibleScenarios.map((scenario) => scenario.year))].sort((a, b) => b - a).map((year) => <option key={year} value={year}>{year}</option>)}
-                </Select>
-              </Field>
-              <p className="text-xs text-metro-muted">Selecciona el escenario que se llevará a Dirección / ejecución.</p>
-            </div>
+            <p className="mb-3 text-xs text-metro-muted">Selecciona el escenario de {comparisonYear} que se llevará a Dirección / ejecución.</p>
             <div className="grid gap-3 lg:grid-cols-2 xl:grid-cols-3">
               {yearScenarios.map((scenario) => {
                 const total = calculateBudgetScenarioYear(scenario, manualItems, ticketGroups, scenario.year, calendars, people);
@@ -682,11 +688,11 @@ export function PresupuestosPage() {
 
       {stage === 'execute' && (
         !selectedScenario ? (
-          <Notice>Selecciona primero el escenario que se va a ejecutar.</Notice>
+          <Notice>No hay escenario seleccionado para {comparisonYear}. Selecciónalo en Comparar y elegir.</Notice>
         ) : (
           <div className="space-y-4">
             <div className="flex items-center gap-3"><span className="rounded-full bg-metro-red px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-white">1 · Presupuesto aprobado</span><div className="h-px flex-1 bg-metro-border" /></div>
-            <Panel title={`Presupuesto definitivo · ${selectedScenario.name}`} subtitle="Dirección puede modificar los importes por partida. Estos valores sustituyen a la simulación cuando guardas como definitivo.">
+            <Panel title={`Presupuesto definitivo · ${selectedScenario.name} · ${selectedScenario.year}`} subtitle="Dirección puede modificar los importes por partida. Estos valores sustituyen a la simulación cuando guardas como definitivo.">
               <div className="mb-3 grid gap-2 sm:grid-cols-3">
                 <Metric label="Simulación seleccionada" value={euro(calculateBudgetScenarioYear(selectedScenario, manualItems, ticketGroups, selectedScenario.year, calendars, people).total)} />
                 <Metric label="Definitivo en edición" value={euro(finalPreviewTotal)} />
@@ -714,7 +720,7 @@ export function PresupuestosPage() {
 
             <div className="flex items-center gap-3 pt-1"><span className="rounded-full bg-metro-raised px-2.5 py-1 text-[10px] font-extrabold uppercase tracking-wide text-metro-text">2 · Ejecución real</span><div className="h-px flex-1 bg-metro-border" /></div>
             <div className="grid gap-4 xl:grid-cols-[0.9fr_1.4fr]">
-              <Panel title="Registrar ejecución" subtitle="Añade gasto real por mes y bloque.">
+              <Panel title="Registrar ejecución" subtitle={`Añade gasto real de ${selectedScenario.year} por mes y bloque.`}>
                 <div className="grid gap-2 sm:grid-cols-2">
                   <Field label="Mes"><Select value={actualDraft.month} onChange={(event) => setActualDraft({ ...actualDraft, month: Number(event.target.value) })}>{BUDGET_MONTHS.map((month) => <option key={month} value={month}>{MONTH_NAMES[month - 1]}</option>)}</Select></Field>
                   <Field label="Bloque"><Select value={actualDraft.block} onChange={(event) => setActualDraft({ ...actualDraft, block: event.target.value as BudgetActualBlock })}>{BUDGET_ACTUAL_BLOCKS.map((block) => <option key={block} value={block}>{block}</option>)}</Select></Field>
@@ -724,7 +730,8 @@ export function PresupuestosPage() {
                 <div className="mt-3 flex justify-end"><ActionButton iconOnly={false} size="sm" variant="add" onClick={saveActual}>Añadir ejecutado</ActionButton></div>
                 <div className="mt-3 max-h-[220px] overflow-y-auto rounded-xl border border-metro-border">
                   {actuals.filter((actual) => !actual.deletedAt && actual.year === selectedScenario.year).slice().sort((a, b) => b.month - a.month).map((actual) => (
-                    <div key={actual.id} className="flex items-center gap-2 border-b border-metro-border/70 px-3 py-2 last:border-b-0"><span className="w-20 text-xs text-metro-muted">{MONTH_NAMES[actual.month - 1]}</span><span className="min-w-0 flex-1 truncate text-xs text-metro-text">{actual.concept}</span><strong className="text-xs text-metro-text">{euro(actual.amount)}</strong><button className="text-red-300" type="button" onClick={async () => {
+                    <div key={actual.id} className="flex items-center gap-2 border-b border-metro-border/70 px-3 py-2 last:border-b-0"><span className="w-20 text-xs text-metro-muted">{MONTH_NAMES[actual.month - 1]}</span><span className="min-w-0 flex-1 truncate text-xs text-metro-text">{actual.concept}</span><strong className="text-xs text-metro-text">{euro(actual.amount)}</strong><button className="text-red-300" type="button" aria-label={`Eliminar ejecución ${actual.concept}`} onClick={async () => {
+                      if (!await confirm(`¿Eliminar el gasto de ${actual.concept} (${euro(actual.amount)}) de ${actual.year}?`, { title: 'Eliminar gasto registrado', confirmLabel: 'Eliminar', danger: true })) return;
                       const result = await removeActual(actual.id);
                       if (!result.ok) setMessage(result.message ?? 'No se ha podido eliminar el importe ejecutado.');
                     }}><Trash2 size={13} /></button></div>
