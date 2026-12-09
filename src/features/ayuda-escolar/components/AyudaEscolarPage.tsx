@@ -1,4 +1,4 @@
-import { FileCheck2, FolderOpen, Inbox, Paperclip, Search, UsersRound, type LucideIcon } from 'lucide-react';
+import { FileCheck2, FolderOpen, Inbox, Paperclip, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import { useConfiguracionStore } from '../../configuracion/store/useConfiguracionStore';
 import { useEmployeeStore } from '../../plantilla/store/useEmployeeStore';
@@ -7,14 +7,15 @@ import {
   normalizeEmail,
   type OutlookMessageInspection,
   type SchoolHelpArchiveResult,
-  type SchoolHelpRecord,
 } from '../domain/ayudaEscolar';
 import { useAyudaEscolarStore } from '../store/useAyudaEscolarStore';
 import type { ModuleHelpSection } from '../../../components/ModuleHelp';
 import { PageHeader } from '../../../components/ui/PageHeader';
 import { DataTable, type DataTableColumn } from '../../../shared/table/DataTable';
 import { useTableViewPreferences } from '../../../shared/table/useTableViewPreferences';
-import type { Employee } from '../../plantilla/domain/employee';
+import { SearchField } from '../../../components/ui/SearchField';
+import { FilterSelect } from '../../../components/ui/FilterSelect';
+import { buildSchoolHelpRows, filterSchoolHelpRows, type SchoolHelpFilter, type SchoolHelpRow } from './schoolHelpTracking';
 
 
 const AYUDA_ESCOLAR_HELP_SECTIONS: ModuleHelpSection[] = [
@@ -26,7 +27,6 @@ const AYUDA_ESCOLAR_HELP_SECTIONS: ModuleHelpSection[] = [
   { title: 'Si algo no encaja', items: ['Si Outlook no entrega directamente el archivo al arrastrarlo, guarda primero el mensaje como .msg y selecciónalo desde la pantalla.', 'Un correo sin adjuntos puede inspeccionarse, pero no aporta documentación que archivar.', 'Si la carpeta no está configurada o no está disponible, corrige la ruta en Ajustes antes de confirmar el archivado.'] },
 ];
 
-type SchoolHelpRow = { employee: Employee; latest: SchoolHelpRecord | undefined; count: number };
 type SchoolHelpColumnId = 'employeeId' | 'person' | 'sent' | 'latest' | 'files';
 const schoolHelpColumnIds: SchoolHelpColumnId[] = ['employeeId', 'person', 'sent', 'latest', 'files'];
 
@@ -51,6 +51,8 @@ export function AyudaEscolarPage() {
   const [isBusy, setIsBusy] = useState(false);
   const [isDropActive, setIsDropActive] = useState(false);
   const [query, setQuery] = useState('');
+  const [trackingFilter, setTrackingFilter] = useState<SchoolHelpFilter>('received');
+  const busyRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { preferences: tablePreferences, setSort: setTableSort, setColumnWidth, setColumnOrder, resetColumnWidths } = useTableViewPreferences<SchoolHelpColumnId>({
     storageKey: 'traccion.tableView.ayudaEscolar.seguimiento',
@@ -79,11 +81,6 @@ export function AyudaEscolarPage() {
     [inspection, sentOnBehalfOfAnother, visibleEmployees],
   );
 
-  useEffect(() => {
-    if (candidates.length === 1) setSelectedEmployeeId(candidates[0].empleado);
-    else if (candidates.length !== 1) setSelectedEmployeeId('');
-  }, [candidates]);
-
   const selectedEmployee = useMemo(
     () => visibleEmployees.find((employee) => employee.empleado === selectedEmployeeId) ?? null,
     [selectedEmployeeId, visibleEmployees],
@@ -98,22 +95,8 @@ export function AyudaEscolarPage() {
   const duplicateEmailConflict = Boolean(!sentOnBehalfOfAnother && emailOwner && selectedEmployee && emailOwner.empleado !== selectedEmployee.empleado);
   const willLearnEmail = Boolean(!sentOnBehalfOfAnother && incomingEmail && selectedEmployee && !selectedEmail && !duplicateEmailConflict);
 
-  const employeeRows = useMemo(() => {
-    const latestByEmployee = new Map<string, (typeof records)[number]>();
-    records.forEach((record) => {
-      if (!latestByEmployee.has(record.employeeId)) latestByEmployee.set(record.employeeId, record);
-    });
-    const normalizedQuery = query.trim().toLowerCase();
-    return visibleEmployees
-      .filter((employee) => latestByEmployee.has(employee.empleado))
-      .filter((employee) =>
-        !normalizedQuery ||
-        employee.empleado.toLowerCase().includes(normalizedQuery) ||
-        employee.nombreApellidos.toLowerCase().includes(normalizedQuery) ||
-        (employee.email ?? '').toLowerCase().includes(normalizedQuery),
-      )
-      .map((employee) => ({ employee, latest: latestByEmployee.get(employee.empleado), count: records.filter((record) => record.employeeId === employee.empleado).reduce((sum, record) => sum + record.files.length, 0) }));
-  }, [query, records, visibleEmployees]);
+  const allRows = useMemo(() => buildSchoolHelpRows(visibleEmployees, records), [records, visibleEmployees]);
+  const employeeRows = useMemo(() => filterSchoolHelpRows(allRows, trackingFilter, query), [allRows, trackingFilter, query]);
 
   const trackingColumns = useMemo<Array<DataTableColumn<SchoolHelpRow, SchoolHelpColumnId>>>(() => [
     { id: 'employeeId', header: 'Nº empleado', accessor: (row) => row.employee.empleado, render: (row) => <span className="font-semibold text-metro-text">{row.employee.empleado}</span>, width: 125, minWidth: 105, tone: 'identity' },
@@ -124,6 +107,7 @@ export function AyudaEscolarPage() {
   ], []);
 
   const inspectFile = async (file: File) => {
+    if (busyRef.current) return;
     setMessageFile(file);
     setInspection(null);
     setSelectedEmployeeId('');
@@ -138,6 +122,7 @@ export function AyudaEscolarPage() {
       setIsError(true);
       return;
     }
+    busyRef.current = true;
     setIsBusy(true);
     setStatus('Leyendo correo y adjuntos…');
     setIsError(false);
@@ -145,18 +130,21 @@ export function AyudaEscolarPage() {
       const result = await window.traccion.inspectSchoolHelpMessage(file.name, await file.arrayBuffer());
       if (!result.ok || !result.inspection) throw new Error(result.message);
       setInspection(result.inspection);
+      const matches = findEmployeeCandidates(result.inspection.senderName, useEmployeeStore.getState().employees.filter((item) => !item.deletedAt), result.inspection.senderEmail);
+      setSelectedEmployeeId(matches.length === 1 ? matches[0].empleado : '');
       setStatus(result.inspection.attachments.length ? 'Correo leído. Revisa la persona identificada antes de archivar.' : 'El correo no contiene adjuntos.');
       setIsError(result.inspection.attachments.length === 0);
     } catch (error) {
       setStatus(error instanceof Error ? error.message : 'No se ha podido leer el correo.');
       setIsError(true);
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
 
   const archive = async () => {
-    if (!messageFile || !inspection || !selectedEmployeeId || !basePath) return;
+    if (busyRef.current || !messageFile || !inspection || !selectedEmployeeId || !basePath) return;
     const employee = selectedEmployee;
     if (!employee || !window.traccion?.archiveSchoolHelpMessage) return;
     if (duplicateEmailConflict) {
@@ -164,6 +152,7 @@ export function AyudaEscolarPage() {
       setIsError(true);
       return;
     }
+    busyRef.current = true;
     setIsBusy(true);
     setStatus('Guardando documentación…');
     setIsError(false);
@@ -208,12 +197,13 @@ export function AyudaEscolarPage() {
       setStatus(error instanceof Error ? error.message : 'No se ha podido archivar la documentación.');
       setIsError(true);
     } finally {
+      busyRef.current = false;
       setIsBusy(false);
     }
   };
 
-  const documentedPeople = new Set(records.map((record) => record.employeeId)).size;
-  const pendingPeople = Math.max(0, visibleEmployees.length - documentedPeople);
+  const documentedPeople = allRows.filter((row) => row.latest).length;
+  const pendingPeople = allRows.length - documentedPeople;
 
   return (
     <section className="space-y-4">
@@ -224,7 +214,7 @@ export function AyudaEscolarPage() {
       />
 
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-metro-border bg-metro-surface px-3 py-2 shadow-card">
-        <p className="text-xs text-metro-muted">Arrastra un correo de Outlook para identificar a la persona y archivar sus adjuntos.</p>
+        <p className="text-xs text-metro-muted">Arrastra un correo de Outlook para identificar a la persona y archivar sus adjuntos. El listado refleja documentación registrada, no el derecho a la ayuda.</p>
         <div className="min-w-0 text-xs text-metro-muted">Carpeta: <span className="font-semibold text-metro-text">{basePath || 'Sin configurar'}</span></div>
       </div>
 
@@ -232,7 +222,7 @@ export function AyudaEscolarPage() {
         {([
           { label: 'Personas', value: visibleEmployees.length, Icon: UsersRound },
           { label: 'Documentación recibida', value: documentedPeople, Icon: FileCheck2 },
-          { label: 'Pendientes', value: pendingPeople, Icon: Inbox },
+          { label: 'Sin documentación registrada', value: pendingPeople, Icon: Inbox },
         ] satisfies Array<{ label: string; value: number; Icon: LucideIcon }>).map(({ label, value, Icon }) => (
           <div className="rounded-2xl border border-metro-border bg-metro-surface p-4 shadow-card" key={label}>
             <div className="flex items-center justify-between"><span className="text-xs font-semibold uppercase tracking-wide text-metro-muted">{label}</span><Icon className="text-metro-red" size={18} /></div>
@@ -249,6 +239,7 @@ export function AyudaEscolarPage() {
           onDragOver={(event) => event.preventDefault()}
           onDrop={(event) => {
             event.preventDefault(); setIsDropActive(false);
+            if (busyRef.current) return;
             const file = Array.from(event.dataTransfer.files || []).find((item) => /\.msg$/i.test(item.name));
             if (file) void inspectFile(file);
             else { setStatus('Arrastra un correo .msg de Outlook. Si Outlook no entrega el archivo directamente, guárdalo primero como .msg.'); setIsError(true); }
@@ -257,7 +248,7 @@ export function AyudaEscolarPage() {
           <Paperclip className="mb-2 text-metro-red" size={26} />
           <p className="font-semibold text-metro-text">Arrastra aquí un correo de Outlook 2019</p>
           <p className="mt-1 text-xs text-metro-muted">Se leerán remitente y adjuntos. No se guardará nada hasta confirmar la persona.</p>
-          <button className="mt-3 inline-flex items-center gap-2 rounded-lg border border-metro-border bg-metro-surface px-3 py-2 text-sm font-semibold text-metro-text hover:border-metro-red" onClick={() => inputRef.current?.click()} type="button"><FolderOpen size={15}/> Seleccionar .msg</button>
+          <button className="mt-3 inline-flex items-center gap-2 rounded-lg border border-metro-border bg-metro-surface px-3 py-2 text-sm font-semibold text-metro-text hover:border-metro-red" disabled={isBusy} onClick={() => inputRef.current?.click()} type="button"><FolderOpen size={15}/> Seleccionar .msg</button>
           <input ref={inputRef} className="hidden" accept=".msg" type="file" onChange={(event) => { const file = event.target.files?.[0]; if (file) void inspectFile(file); event.currentTarget.value = ''; }} />
         </div>
 
@@ -266,7 +257,7 @@ export function AyudaEscolarPage() {
             <div><p className="text-xs font-semibold uppercase text-metro-muted">Remitente detectado</p><p className="mt-1 font-semibold text-metro-text">{inspection.senderName || 'Sin nombre detectado'}</p><p className="text-xs text-metro-muted">{inspection.senderEmail}</p></div>
             <div>
               <label className="text-xs font-semibold text-metro-muted">Persona de Plantilla
-                <select className="mt-1 w-full rounded-lg border border-metro-border bg-metro-surface px-3 py-2 text-sm text-metro-text outline-none focus:border-metro-red" value={selectedEmployeeId} onChange={(event) => setSelectedEmployeeId(event.target.value)}>
+                <select className="mt-1 w-full rounded-lg border border-metro-border bg-metro-surface px-3 py-2 text-sm text-metro-text outline-none focus:border-metro-red" disabled={isBusy} value={selectedEmployeeId} onChange={(event) => setSelectedEmployeeId(event.target.value)}>
                   <option value="">Seleccionar persona…</option>
                   {alphabeticEmployees.map((employee) => <option key={employee.empleado} value={employee.empleado}>{employee.empleado} · {employee.nombreApellidos}</option>)}
                 </select>
@@ -275,10 +266,15 @@ export function AyudaEscolarPage() {
                 <input
                   className="mt-0.5 h-4 w-4 accent-metro-red"
                   checked={sentOnBehalfOfAnother}
+                  disabled={isBusy}
                   onChange={(event) => {
                     const checked = event.target.checked;
                     setSentOnBehalfOfAnother(checked);
                     if (checked) setSelectedEmployeeId('');
+                    else {
+                      const matches = findEmployeeCandidates(inspection.senderName, visibleEmployees, inspection.senderEmail);
+                      setSelectedEmployeeId(matches.length === 1 ? matches[0].empleado : '');
+                    }
                   }}
                   type="checkbox"
                 />
@@ -297,13 +293,21 @@ export function AyudaEscolarPage() {
             <div className="lg:col-span-3 text-xs text-metro-muted">Asunto: <span className="font-medium text-metro-text">{inspection.subject || 'Sin asunto'}</span> · Adjuntos: <span className="font-medium text-metro-text">{inspection.attachments.length}</span>{!basePath && <span className="ml-2 font-semibold text-metro-red">Configura primero la carpeta en Ajustes.</span>}</div>
           </div>
         )}
-        {status && <p className={`mt-3 text-xs font-semibold ${isError ? 'text-red-600' : 'text-emerald-600'}`}>{status}</p>}
+        {status && <p role="status" className={`mt-3 text-xs font-semibold ${isError ? 'text-red-600' : 'text-emerald-600'}`}>{status}</p>}
       </div>
 
       <div className="rounded-2xl border border-metro-border bg-metro-surface p-4 shadow-card">
         <div className="mb-3 flex flex-col gap-3 sm:flex-row sm:items-center sm:justify-between">
           <div><h3 className="font-bold text-metro-text">Seguimiento de documentación</h3><p className="text-xs text-metro-muted">El estado se calcula a partir de la documentación archivada.</p></div>
-          <div className="relative w-full sm:w-72"><Search className="absolute left-3 top-1/2 -translate-y-1/2 text-metro-muted" size={15}/><input className="w-full rounded-lg border border-metro-border bg-metro-panel py-2 pl-9 pr-3 text-sm text-metro-text outline-none focus:border-metro-red" placeholder="Buscar persona o nº empleado" value={query} onChange={(event) => setQuery(event.target.value)} /></div>
+          <div className="flex flex-wrap gap-2">
+            <SearchField aria-label="Buscar persona en Ayuda Escolar" placeholder="Buscar persona o nº empleado" value={query} onChange={(event) => setQuery(event.target.value)} onClear={() => setQuery('')} />
+            <FilterSelect aria-label="Filtrar documentación" value={trackingFilter} onChange={(event) => setTrackingFilter(event.target.value as SchoolHelpFilter)}
+              wrapperClassName="w-60" options={[
+                { value: 'received', label: `Recibida (${documentedPeople})` },
+                { value: 'pending', label: `Sin documentación registrada (${pendingPeople})` },
+                { value: 'all', label: `Todas las personas (${allRows.length})` },
+              ]} />
+          </div>
         </div>
         <DataTable
           ariaLabel="Seguimiento de documentación de Ayuda Escolar"
@@ -317,7 +321,7 @@ export function AyudaEscolarPage() {
           onResetColumnWidths={resetColumnWidths}
           columnOrder={tablePreferences.columnOrder}
           onColumnOrderChange={setColumnOrder}
-          emptyMessage="No hay documentación archivada que coincida con la búsqueda."
+          emptyMessage="No hay personas que coincidan con los filtros seleccionados."
           strongZebra
           maxHeightClassName="max-h-[46vh]"
         />
