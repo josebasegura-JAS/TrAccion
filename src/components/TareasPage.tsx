@@ -372,9 +372,6 @@ export function TareasPage({
     void window.traccion?.getWindowsUser?.().then((value) => setWindowsUser(value ?? '')).catch(() => setWindowsUser(''));
   }, [load, loadConfiguracion, setFilter]);
 
-  useEffect(() => {
-    if (initialResponsibleFilter !== undefined) setResponsibleFilter(initialResponsibleFilter);
-  }, [initialResponsibleFilter, navigationNonce, setResponsibleFilter]);
 
   useEffect(() => {
     if (isHistoricOpen) {
@@ -418,6 +415,14 @@ export function TareasPage({
   );
 
   const [quickActionsOnly, setQuickActionsOnly] = useSessionViewState<boolean>('tareas.quickActions', false);
+  useEffect(() => {
+    if (initialResponsibleFilter === undefined) return;
+    // Un acceso explícito desde Inicio tiene prioridad sobre la vista recordada.
+    setResponsibleFilter(initialResponsibleFilter);
+    setFilter('search', '');
+    setAttentionOnly(false);
+    setQuickActionsOnly(false);
+  }, [initialResponsibleFilter, navigationNonce, setAttentionOnly, setFilter, setQuickActionsOnly, setResponsibleFilter]);
   const [expandedQuickActionTaskIds, setExpandedQuickActionTaskIds] = useState<Set<string>>(() => new Set());
   const toggleQuickActionExpansion = (taskId: string) => {
     setExpandedQuickActionTaskIds((current) => {
