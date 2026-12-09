@@ -18,8 +18,11 @@ function ModernModalHarness() {
             <ModalTitle id="modern-modal-title">Modal moderno</ModalTitle>
           </ModalHeader>
           <ModalBody>
+            <div style={{ display: 'none' }}><button type="button">Oculta</button></div>
+            <button tabIndex={-2} type="button">Fuera de Tab</button>
             <button type="button">Primera acción</button>
             <button onClick={() => setOpen(false)} type="button">Cerrar moderno</button>
+            <div hidden><button type="button">Oculta final</button></div>
           </ModalBody>
         </ModalShell>
       ) : null}
@@ -39,10 +42,12 @@ function LegacyModalHarness() {
           data-legacy-modal="true"
           role="dialog"
         >
+          <div style={{ display: 'none' }}><button type="button">Oculta legacy</button></div>
           <button aria-label="Cerrar detalle" onClick={() => setOpen(false)} type="button">
             Cerrar
           </button>
           <button type="button">Acción legacy</button>
+          <button type="button" tabIndex={-2}>Fuera de Tab legacy</button>
         </div>
       ) : null}
     </>
@@ -68,6 +73,7 @@ describe('ModalShell', () => {
     fireEvent.click(screen.getByRole('button', { name: 'Abrir moderno' }));
 
     const first = await screen.findByRole('button', { name: 'Primera acción' });
+    await waitFor(() => expect(first).toHaveFocus());
     const last = screen.getByRole('button', { name: 'Cerrar moderno' });
 
     last.focus();
