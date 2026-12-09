@@ -9,7 +9,7 @@ import { useDatabaseStatus } from '../services/databaseStatus';
 import { useDatabaseConnectivityState } from '../services/databaseConnectivityState';
 import { useExternalDataSyncStatus } from '../services/externalDataSync';
 import { readStorageItem, writeStorageItem } from '../services/persistence';
-import { subscribeToAppNavigation } from '../services/appNavigationBus';
+import { subscribeToAppNavigation, type AppNavigationBusTarget } from '../services/appNavigationBus';
 
 const viewHeaderCopy: Record<AppView, { title: string; subtitle: string }> = {
   dashboard: { title: 'Dashboard RRLL', subtitle: 'Prioridades, agenda y próximos hitos.' },
@@ -96,7 +96,7 @@ export function Header({
   onViewChange,
 }: {
   activeView: AppView;
-  onViewChange: (target: { view: AppView; recordId?: string; responsibleFilter?: string }) => void;
+  onViewChange: (target: AppNavigationBusTarget & { responsibleFilter?: string }) => void;
 }) {
   const [windowsUserName, setWindowsUserName] = useState(getFallbackUserName);
   const [isTestEnvironment, setIsTestEnvironment] = useState(false);
