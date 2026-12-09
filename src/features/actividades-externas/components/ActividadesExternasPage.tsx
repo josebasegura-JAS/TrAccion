@@ -21,7 +21,7 @@ const ACTIVIDADES_EXTERNAS_HELP_SECTIONS: ModuleHelpSection[] = [
     title: 'Alta y búsqueda',
     ordered: true,
     items: [
-      'La bandeja muestra inicialmente las solicitudes por resolver. Filtra por trámite, comunicaciones pendientes, año o búsqueda; puedes consultar todas las solicitudes, incluidas las rechazadas y denegadas. Selecciona una fila para consultar el detalle.',
+      'La bandeja muestra inicialmente las solicitudes por resolver o comunicar. Filtra por trámite, comunicaciones pendientes, año o búsqueda; puedes consultar todas las solicitudes, incluidas las rechazadas y denegadas. Selecciona una fila para consultar el detalle.',
       'Pulsa «Nueva solicitud» y busca a la persona por número de empleado, nombre o apellidos. Selecciona una sugerencia de Plantilla.',
       'Describe la actividad, indica la fecha de solicitud y marca si es remunerada. Al guardar queda pendiente de resolución.',
     ],
@@ -81,7 +81,7 @@ export function ActividadesExternasPage() {
   const [paid, setPaid] = useState(false);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<ActivityQueueFilter>('porResolver');
+  const [statusFilter, setStatusFilter] = useState<ActivityQueueFilter>('porTramitar');
   const [yearFilter, setYearFilter] = useState('todos');
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
@@ -117,11 +117,12 @@ export function ActividadesExternasPage() {
   const record = records.find((item) => item.id === selectedRecordId);
   const { preferences, setSort, setColumnWidth, setColumnOrder, resetColumnWidths } = useTableViewPreferences<ActivityColumnId>({
     storageKey: 'traccion.tableView.actividadesExternas.main',
-    defaultPreferences: { sort: { columnId: 'actualizacion', direction: 'desc' }, columnWidths: {}, columnOrder: null },
+    defaultPreferences: { sort: null, columnWidths: {}, columnOrder: null },
     validColumnIds: COLUMN_IDS,
   });
   const years = useMemo(() => Array.from(new Set(records.map((item) => item.fechaSolicitud.slice(0, 4)))).filter((year) => /^\d{4}$/.test(year)).sort().reverse(), [records]);
   const act = async (operation: () => Promise<{ok: boolean; message: string}>, after?: () => void) => {
+    if (busy) return;
     setBusy(true);
     try {
       const result = await operation();
@@ -175,6 +176,7 @@ export function ActividadesExternasPage() {
     { id: 'acciones', header: 'Acciones', width: 125, isActionColumn: true, sortable: false, render: (item) => <ActionButton icon={Eye} size="sm" variant="secondary" aria-label={`Abrir solicitud de ${item.nombre}`} onClick={(event) => { event.stopPropagation(); selectRecord(item); }}>{item.estado === 'pendiente' ? 'Revisar' : item.estado === 'propuesta' ? 'Resolver' : 'Ver detalle'}</ActionButton> },
   ];
   const queueOptions: { value: ActivityQueueFilter; label: string }[] = [
+    { value: 'porTramitar', label: 'Trabajo pendiente' },
     { value: 'porResolver', label: 'Por resolver' }, { value: 'pendiente', label: 'Pendientes RRLL' },
     { value: 'propuesta', label: 'Pendientes Comité de Dirección' }, { value: 'porComunicar', label: 'Por comunicar' },
     { value: 'autorizada', label: 'Autorizadas' }, { value: 'historico', label: 'Rechazadas y denegadas' },
@@ -191,14 +193,14 @@ export function ActividadesExternasPage() {
       </>} actions={<>
         <ActionButton icon={RefreshCw} variant="secondary" disabled={busy} onClick={() => load()}>Recargar</ActionButton>
         <ActionButton icon={FileSpreadsheet} variant="secondary" disabled={busy} onClick={() => void act(async () => { const warning = await syncActividadesExternasExcelBackup(useActividadesExternasStore.getState().records, true); return { ok: !warning, message: warning || 'Excel espejo actualizado.' }; })}>Actualizar Excel</ActionButton>
-        <ActionButton icon={Printer} variant="secondary" onClick={() => window.print()}>Imprimir</ActionButton>
+        <ActionButton icon={Printer} variant="secondary" onClick={() => window.print()}>Imprimir vista</ActionButton>
         <ActionButton icon={Plus} variant="add" disabled={busy} onClick={() => setCreating((value) => !value)}>Nueva solicitud</ActionButton>
       </>} />
       {creating && <form className="mb-3 space-y-3 rounded-xl border border-metro-border bg-metro-surface p-3" onSubmit={(event) => {
         event.preventDefault();
         if (!employee) { setMessage('Selecciona una persona activa de Plantilla.'); return; }
         void act(() => create({ empleado: employee.empleado, nombre: employee.nombreApellidos, email: employee.email, actividad: activity, fechaSolicitud: date, remunerada: paid }), () => {
-          setCreating(false); setEmployeeId(''); setEmployeeQuery(''); setActivity(''); setDate(today()); setPaid(false); setStatusFilter('porResolver'); setFilter(''); setYearFilter('todos');
+          setCreating(false); setEmployeeId(''); setEmployeeQuery(''); setActivity(''); setDate(today()); setPaid(false); setStatusFilter('porTramitar'); setFilter(''); setYearFilter('todos');
         });
       }}>
         <div className="relative">
@@ -245,7 +247,7 @@ export function ActividadesExternasPage() {
             <button disabled={busy} onClick={() => { setResolution({ record, estado: 'rechazada_rrll' }); setReason(''); }} className="rounded-lg border border-red-600 px-3 py-1.5 text-xs font-semibold text-red-400 disabled:opacity-50">Rechazar RRLL</button>
           </div> : record.estado === 'propuesta' ? <div className="mt-3 flex flex-wrap gap-2"><button disabled={busy} onClick={() => { setResolution({ record, estado: 'autorizada' }); setReason(''); }} className="rounded-lg border border-emerald-600 px-3 py-1.5 text-xs font-semibold text-emerald-400 disabled:opacity-50">Comité de Dirección: aprobar</button><button disabled={busy} onClick={() => { setResolution({ record, estado: 'denegada' }); setReason(''); }} className="rounded-lg border border-red-600 px-3 py-1.5 text-xs font-semibold text-red-400 disabled:opacity-50">Comité de Dirección: denegar</button></div> : <div className="mt-3 flex flex-wrap items-center gap-2">
             {(record.observacionesResolucion || record.motivoDenegacion) && <p className="w-full whitespace-pre-wrap text-xs text-metro-muted">{record.estado === 'denegada' ? 'Motivo' : 'Observaciones'}: {record.observacionesResolucion || record.motivoDenegacion}</p>}
-            <p className="w-full text-xs text-metro-muted">Destinatario: {employees.find((person) => person.empleado === record.empleado && !person.deletedAt)?.email?.trim() || record.email || 'Sin correo disponible (completar en Outlook)'}</p>
+            <p className="w-full text-xs text-metro-muted">Destinatario: {employees.find((person) => person.empleado === record.empleado && !person.deletedAt)?.email?.trim() || record.email?.trim() || 'Sin correo disponible (completar en Outlook)'}</p>
             <span className="text-xs text-metro-muted">Comunicación: {record.comunicacion === 'confirmada' ? 'Envío confirmado' : record.comunicacion === 'borrador' ? 'Borrador preparado' : 'Pendiente'}</span>
             <button type="button" disabled={busy} onClick={() => void openDraft(record)} className="inline-flex items-center gap-1 rounded-lg border border-metro-border px-3 py-1.5 text-xs font-semibold text-metro-text disabled:opacity-50"><Mail size={14}/> {busy && outlookStatus?.recordId === record.id ? 'Abriendo Outlook…' : 'Preparar correo en Outlook'}</button>
             {outlookStatus?.recordId === record.id && <p role="status" aria-live="polite" className="w-full text-xs text-metro-text">{outlookStatus.text}</p>}
