@@ -24,6 +24,8 @@ import { runBackgroundActivity } from '../services/backgroundActivity';
 import { FloatingSaveAction } from './ui/FloatingSaveAction';
 import { ActionButton } from './ui/ActionButton';
 import { setEditorDirty, unregisterDirtyEditor } from '../services/dirtyEditors';
+import { useAppDialog } from '../hooks/useAppDialog';
+import { mergeRouteEdits, type RouteEdits } from './ajustes/routeEdits';
 
 type RouteDraft = {
   rutaPlantillaTeletrabajo: string;
@@ -229,6 +231,7 @@ function currentRoutes(): RouteDraft {
 }
 
 export function AjustesPage() {
+  const { confirm, dialogNode } = useAppDialog();
   const load = useConfiguracionStore((state) => state.load);
   const saveRutasCompartidas = useConfiguracionStore((state) => state.saveRutasCompartidas);
   const rutaPlantillaTeletrabajo = useConfiguracionStore((state) => state.rutaPlantillaTeletrabajo);
@@ -287,7 +290,7 @@ export function AjustesPage() {
     rutaAyudaEscolar,
   ]);
 
-  const [routeEdits, setRouteEdits] = useState<Partial<Record<RouteKey, { value: string; original: string }>>>({});
+  const [routeEdits, setRouteEdits] = useState<RouteEdits<RouteKey>>({});
   const savingRoutesRef = useRef(false);
   const [status, setStatus] = useState('');
   const [savingRoutes, setSavingRoutes] = useState(false);
@@ -595,14 +598,7 @@ export function AjustesPage() {
           ? 'Error de conexión'
           : 'No inicializada';
 
-  const routes = useMemo<RouteDraft>(() => {
-    const merged = { ...watchedRoutes };
-    for (const key of Object.keys(routeEdits) as RouteKey[]) {
-      const edit = routeEdits[key];
-      if (edit) merged[key] = edit.value;
-    }
-    return merged;
-  }, [routeEdits, watchedRoutes]);
+  const routes = useMemo(() => mergeRouteEdits(watchedRoutes, routeEdits).routes, [routeEdits, watchedRoutes]);
   const routesDirty = (Object.keys(routeEdits) as RouteKey[]).some((key) => routes[key] !== watchedRoutes[key]);
 
   useEffect(() => {
@@ -673,15 +669,10 @@ export function AjustesPage() {
         setStatus('No se han guardado las rutas: la base de datos compartida no está activa. Corrige primero la ruta de Base de datos para garantizar que el cambio llegue a todos los usuarios.');
         return;
       }
-      const latest = currentRoutes();
-      for (const key of Object.keys(routeEdits) as RouteKey[]) {
-        const edit = routeEdits[key];
-        if (!edit) continue;
-        if (latest[key] !== edit.original && latest[key] !== edit.value) {
-          setStatus('Conflicto: otra actualización ha cambiado una ruta que estás editando. Descarta los cambios y revisa la configuración compartida antes de volver a editar.');
-          return;
-        }
-        latest[key] = edit.value;
+      const { routes: latest, conflicts } = mergeRouteEdits(currentRoutes(), routeEdits);
+      if (conflicts.length > 0) {
+        setStatus('Conflicto: otra actualización ha cambiado una ruta que estás editando. Descarta los cambios y revisa la configuración compartida antes de volver a editar.');
+        return;
       }
       for (const field of TEMPLATE_FIELDS) {
         const value = latest[field.key].trim();
@@ -816,8 +807,8 @@ export function AjustesPage() {
             {status && <p role="status" className="mt-1 text-xs font-semibold text-metro-text">{status}</p>}
           </div>
           <ActionButton variant="save" icon={Save} disabled={!routesDirty || savingRoutes} loading={savingRoutes} onClick={() => void handleSaveRoutes()}>Guardar rutas compartidas</ActionButton>
-          {routesDirty && <ActionButton variant="secondary" disabled={savingRoutes} onClick={() => {
-            if (window.confirm('¿Descartar las modificaciones de rutas sin guardar?')) {
+          {routesDirty && <ActionButton variant="secondary" disabled={savingRoutes} onClick={async () => {
+            if (await confirm('¿Descartar las modificaciones de rutas sin guardar?', { title: 'Descartar rutas', confirmLabel: 'Descartar cambios', cancelLabel: 'Seguir editando', danger: true })) {
               setRouteEdits({});
               setStatus('Cambios de rutas descartados.');
             }
@@ -1023,6 +1014,7 @@ export function AjustesPage() {
 
       <TaskCatalogSettings />
       <PerformanceDiagnostics />
+      {dialogNode}
 
       <FloatingSaveAction
         visible={routesDirty}
