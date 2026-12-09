@@ -358,6 +358,7 @@ export function TareasPage({
     };
   }, [editorMode]);
   const processedNavigationNonceRef = useRef<number | null>(null);
+  const historicalNavigationAttemptRef = useRef<number | null>(null);
 
   useEffect(() => {
     load();
@@ -736,6 +737,13 @@ export function TareasPage({
 
     const targetTask = visibleTasks.find((task) => task.id === initialTaskId);
     if (!targetTask) {
+      // Un punto de una reunión histórica puede enlazar una tarea cerrada
+      // que todavía no está en la población activa. Reutilizar la carga
+      // histórica existente, sin lanzar reintentos ilimitados.
+      if (!historicalTasksLoaded && !isLoadingHistoricalTasks && historicalNavigationAttemptRef.current !== navigationNonce) {
+        historicalNavigationAttemptRef.current = navigationNonce;
+        void loadHistoricalTasks();
+      }
       return;
     }
 
@@ -743,7 +751,7 @@ export function TareasPage({
     setEditingTaskId(targetTask.id);
     setEditorMode('edit');
     processedNavigationNonceRef.current = navigationNonce;
-  }, [initialTaskId, navigationNonce, selectTask, visibleTasks]);
+  }, [historicalTasksLoaded, initialTaskId, isLoadingHistoricalTasks, loadHistoricalTasks, navigationNonce, selectTask, visibleTasks]);
 
   const toggleHistoricSort = (key: HistoricSortKey) => {
     setHistoricSortState((current) => ({
