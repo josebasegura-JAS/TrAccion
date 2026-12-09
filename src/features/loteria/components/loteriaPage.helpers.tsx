@@ -7,7 +7,7 @@ import {
 import { Check, type LucideIcon } from 'lucide-react';
 import { ActionButton } from '../../../components/ui/ActionButton';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
-import { cx } from './loteriaPage.utils';
+import { cx, type WorkspaceSection } from './loteriaPage.utils';
 
 export function MetricCard({ icon: Icon, label, value, detail }: { icon: LucideIcon; label: string; value: string; detail?: string }) {
   return (
@@ -33,6 +33,7 @@ export function StepCard({
   reviewed,
   onReviewChange,
   reviewLabel = 'Mes revisado',
+  reviewDisabled = false,
 }: {
   active: boolean;
   done: boolean;
@@ -44,6 +45,7 @@ export function StepCard({
   reviewed?: boolean;
   onReviewChange?: (checked: boolean) => void;
   reviewLabel?: string;
+  reviewDisabled?: boolean;
 }) {
   return (
     <div
@@ -79,6 +81,7 @@ export function StepCard({
         <label className="mt-2 flex items-center gap-2 border-t border-metro-border/60 pt-2 text-[11px] font-bold text-metro-secondary">
           <input
             checked={Boolean(reviewed)}
+            disabled={reviewDisabled}
             onChange={(event) => onReviewChange(event.target.checked)}
             type="checkbox"
           />
@@ -135,22 +138,21 @@ const errorMessage = /(?:no se ha podido|no ha podido|error|incidencia)/i;
 const warningMessage = /(?:no se puede|faltan?|indica|introduce|solo está disponible|ya está|pendiente)/i;
 
 export function SaveState({ dirty, message }: { dirty: boolean; message: string }) {
-  if (dirty) {
-    return <StatusBadge size="xs" tone="warning">Cambios sin guardar</StatusBadge>;
-  }
-
   const trimmedMessage = message.trim();
-  if (!trimmedMessage || routineSaveConfirmation.test(trimmedMessage)) {
-    return null;
-  }
-
+  const showMessage = Boolean(trimmedMessage && !routineSaveConfirmation.test(trimmedMessage));
   const tone = errorMessage.test(trimmedMessage)
     ? 'error'
     : warningMessage.test(trimmedMessage)
       ? 'warning'
       : 'info';
 
-  return <StatusBadge size="xs" tone={tone}>{trimmedMessage}</StatusBadge>;
+  if (!dirty && !showMessage) return null;
+  return (
+    <div className="flex flex-wrap items-center gap-1">
+      {dirty && <StatusBadge size="xs" tone="warning">Cambios sin guardar</StatusBadge>}
+      {showMessage && (!dirty || tone !== 'info') && <StatusBadge size="xs" tone={tone}>{trimmedMessage}</StatusBadge>}
+    </div>
+  );
 }
 
 export function SummaryPill({ label, value, tone = 'default' }: { label: string; value: string; tone?: 'default' | 'good' | 'warning' | 'alert' }) {
@@ -168,5 +170,35 @@ export function SummaryPill({ label, value, tone = 'default' }: { label: string;
       <p className="text-[10px] font-bold uppercase tracking-wide text-metro-muted">{label}</p>
       <p className="mt-0.5 text-sm font-extrabold leading-tight text-metro-text">{value}</p>
     </div>
+  );
+}
+
+const LOTTERY_PHASES: ReadonlyArray<{ id: WorkspaceSection | null; label: string }> = [
+  { id: null, label: 'Resumen' },
+  { id: 'septiembre', label: 'Encargo' },
+  { id: 'octubre', label: 'Participantes' },
+  { id: 'seguimiento', label: 'Cobros' },
+  { id: 'arqueos', label: 'Arqueos' },
+  { id: 'cierre', label: 'Cierre' },
+];
+
+export function LotteryPhaseNav({ activeSection, year, onChange, disabled = false }: {
+  activeSection: WorkspaceSection | null;
+  year: number;
+  onChange: (section: WorkspaceSection | null) => void;
+  disabled?: boolean;
+}) {
+  return (
+    <nav aria-label="Fases de Lotería" className="flex flex-wrap items-center gap-2 rounded-xl border border-metro-border bg-metro-panel p-2">
+      <span className="px-2 text-xs font-bold text-metro-muted">Campaña {year}</span>
+      {LOTTERY_PHASES.map((phase) => (
+        <button key={phase.id ?? 'summary'} aria-current={activeSection === phase.id ? 'page' : undefined}
+          disabled={disabled} onClick={() => onChange(phase.id)} type="button"
+          className={cx('rounded-lg border px-3 py-2 text-xs font-semibold focus-visible:outline focus-visible:outline-2 focus-visible:outline-metro-red disabled:opacity-50',
+            activeSection === phase.id ? 'border-metro-red bg-metro-red text-white' : 'border-metro-border bg-metro-surface text-metro-text hover:border-metro-red')}>
+          {phase.label}
+        </button>
+      ))}
+    </nav>
   );
 }
