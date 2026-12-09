@@ -55,10 +55,10 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
   {
     title: 'Tipos de ausencia: la regla que manda',
     items: [
-      'Tipos ausencia define si cada motivo importado descuenta o no Ticket Restaurante. La regla se aplica también al recalcular ausencias históricas.',
+      'Reglas de ausencias define si cada motivo descuenta Ticket Restaurante en nuevas importaciones. Guardar reglas no modifica ausencias ya registradas.',
       'TEX está configurada como motivo que no descuenta. Una TEX puede permanecer visible en el histórico sin reducir tickets ni generar deuda.',
-      'Los nuevos códigos detectados en las importaciones se incorporan al listado para poder configurar su comportamiento.',
-      'La edición individual de una ausencia sigue disponible para revisar casos concretos, pero el maestro de tipos mantiene el criterio general del motivo.',
+      'Los nuevos códigos detectados requieren una decisión antes de continuar la importación. También se pueden añadir códigos anticipadamente.',
+      'La edición individual sigue disponible para excepciones. Las reimportaciones exactas conservan el valor ya registrado, que puedes revisar en la vista previa.',
     ],
   },
   {

@@ -25,7 +25,7 @@ const OPERATIVA: SubviewItem[] = [
 const DATOS_BASE: SubviewItem[] = [
   { id: 'personas', label: 'Personas' },
   { id: 'calendarios', label: 'Calendarios' },
-  { id: 'tiposAusencia', label: 'Tipos ausencia' },
+  { id: 'tiposAusencia', label: 'Reglas de ausencias' },
 ];
 
 const CONSULTA: SubviewItem[] = [
