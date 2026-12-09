@@ -12,6 +12,7 @@ import {
   Settings,
 } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSessionViewState } from '../hooks/useSessionViewState';
 import { type ModuleHelpSection } from './ModuleHelp';
 import { ActionButton } from './ui/ActionButton';
 import { PageHeader } from './ui/PageHeader';
@@ -329,9 +330,9 @@ export function TareasPage({
   const [historicPageSize, setHistoricPageSize] = useState<number>(DEFAULT_HISTORIC_PAGE_SIZE);
   const [isOriginsModalOpen, setIsOriginsModalOpen] = useState(false);
   const [isGeneratingOpenTasksExcel, setIsGeneratingOpenTasksExcel] = useState(false);
-  const [responsibleFilter, setResponsibleFilter] = useState<string>(initialResponsibleFilter ?? '');
-  const [attentionOnly, setAttentionOnly] = useState(false);
-  const [attentionOrder, setAttentionOrder] = useState(true);
+  const [responsibleFilter, setResponsibleFilter] = useSessionViewState<string>('tareas.responsible', initialResponsibleFilter ?? '');
+  const [attentionOnly, setAttentionOnly] = useSessionViewState<boolean>('tareas.attention', false);
+  const [attentionOrder, setAttentionOrder] = useSessionViewState<boolean>('tareas.attentionOrder', true);
   const [windowsUser, setWindowsUser] = useState('');
   const [otherTaskLocks, setOtherTaskLocks] = useState<Record<string, TraccionRecordLockOwnerInfo | null>>({});
   useEffect(() => {
@@ -373,7 +374,7 @@ export function TareasPage({
 
   useEffect(() => {
     if (initialResponsibleFilter !== undefined) setResponsibleFilter(initialResponsibleFilter);
-  }, [initialResponsibleFilter, navigationNonce]);
+  }, [initialResponsibleFilter, navigationNonce, setResponsibleFilter]);
 
   useEffect(() => {
     if (isHistoricOpen) {
@@ -416,7 +417,7 @@ export function TareasPage({
     [taskResponsibles, windowsUser],
   );
 
-  const [quickActionsOnly, setQuickActionsOnly] = useState(false);
+  const [quickActionsOnly, setQuickActionsOnly] = useSessionViewState<boolean>('tareas.quickActions', false);
   const [expandedQuickActionTaskIds, setExpandedQuickActionTaskIds] = useState<Set<string>>(() => new Set());
   const toggleQuickActionExpansion = (taskId: string) => {
     setExpandedQuickActionTaskIds((current) => {
@@ -469,9 +470,16 @@ export function TareasPage({
       const value = responsibleFilter === '__mine__' ? 'Mías' : responsibleFilter === '__unassigned__' ? 'Sin asignar' : responsibleFilter;
       chips.push({ key: 'responsible', label: 'Responsable', value, onClear: () => setResponsibleFilter('') });
     }
+    if (attentionOnly) chips.push({ key: 'attention', label: 'Atención', value: 'Requieren atención', onClear: () => setAttentionOnly(false) });
+    if (quickActionsOnly) chips.push({ key: 'quickActions', label: 'Acciones', value: 'Pendientes', onClear: () => setQuickActionsOnly(false) });
     return chips;
-  }, [filters.search, responsibleFilter, setFilter]);
-  const clearActiveFilters = () => { setFilter('search', ''); setResponsibleFilter(''); };
+  }, [attentionOnly, filters.search, quickActionsOnly, responsibleFilter, setAttentionOnly, setFilter, setQuickActionsOnly, setResponsibleFilter]);
+  const clearActiveFilters = () => {
+    setFilter('search', '');
+    setResponsibleFilter('');
+    setAttentionOnly(false);
+    setQuickActionsOnly(false);
+  };
 
   const handleGenerateOpenTasksExcel = async () => {
     const bridge = (window as unknown as {
@@ -904,7 +912,7 @@ export function TareasPage({
           columnWidths={preferences.columnWidths}
           onResetColumnWidths={resetColumnWidths}
           columns={activeTaskColumns}
-          emptyMessage="No hay tareas activas con la búsqueda aplicada."
+          emptyMessage="No hay tareas activas que coincidan con los filtros. Puedes limpiarlos para ver todas."
           getRowId={(task) => task.id}
           maxHeightClassName="max-h-[min(72vh,1000px)]"
           onColumnOrderChange={setColumnOrder}
