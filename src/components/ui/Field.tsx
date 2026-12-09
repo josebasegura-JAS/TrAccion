@@ -142,7 +142,7 @@ export function Field({
 
   const control = isSharedControl
     ? cloneElement(children as ReactElement<SharedControlProps>, {
-        id: sharedControlProps?.id ?? controlId,
+        id: controlId,
         density: sharedControlProps?.density ?? density,
         required: sharedControlProps?.required ?? required,
         'aria-invalid': error ? true : sharedControlProps?.['aria-invalid'],
