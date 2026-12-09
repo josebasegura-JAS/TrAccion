@@ -38,10 +38,11 @@ export function TicketRestauranteAbsenceTypesPanel({
   const valueFor = (motive: string) => Object.prototype.hasOwnProperty.call(draft, motive)
     ? draft[motive] : configured.get(motive);
   const missing = pendingMotives.filter((motive) => typeof valueFor(motive) !== 'boolean');
+  const missingAdded = added.filter((motive) => typeof valueFor(motive) !== 'boolean');
   const unresolvedCount = motives.filter((motive) => typeof valueFor(motive) !== 'boolean').length;
   const normalizedNew = normalizeAbsenceMotive(newMotive);
   const save = async () => {
-    if (saving || missing.length) return;
+    if (saving || missing.length || missingAdded.length) return;
     const rules = motives.flatMap((motivo) => {
       const descuentaTicket = valueFor(motivo);
       return typeof descuentaTicket === 'boolean' ? [{ motivo, descuentaTicket }] : [];
@@ -64,7 +65,7 @@ export function TicketRestauranteAbsenceTypesPanel({
             Guardar no cambia las ausencias ya registradas ni sus excepciones individuales.
           </p>
         </div>
-        <ActionButton disabled={saving || missing.length > 0} iconOnly={false} onClick={() => void save()} variant="save">
+        <ActionButton disabled={saving || missing.length > 0 || missingAdded.length > 0} iconOnly={false} onClick={() => void save()} variant="save">
           {saving ? 'Guardando…' : pendingMotives.length ? 'Guardar y continuar importación' : 'Guardar reglas'}
         </ActionButton>
       </div>
@@ -89,7 +90,7 @@ export function TicketRestauranteAbsenceTypesPanel({
           setNewMotive('');
           setSearch('');
         }}>Añadir motivo</ActionButton>
-        <span className="text-xs text-metro-muted">{unresolvedCount} pendiente(s) de configurar</span>
+        <span className="text-xs text-metro-muted">{unresolvedCount} pendiente(s) de configurar{missingAdded.length ? ' · Clasifica los códigos añadidos antes de guardar.' : ''}</span>
       </div>
       <div className="overflow-x-auto rounded-xl border border-metro-border">
         <table className="w-full text-sm">
