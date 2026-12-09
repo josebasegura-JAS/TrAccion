@@ -1,9 +1,21 @@
 import type { AppView } from '../navigation/navigation';
 
+export interface AppNavigationReturnTarget {
+  view: 'comite' | 'paritaria' | 'coordinacion';
+  recordId: string;
+  pointId?: string;
+}
+
 export interface AppNavigationBusTarget {
   view: AppView;
   recordId?: string;
   pointId?: string;
+  sourceSessionId?: string;
+  returnTo?: AppNavigationReturnTarget;
+}
+
+export function getNavigationReturnLabel(target: AppNavigationReturnTarget): string {
+  return target.view === 'coordinacion' ? 'Volver al punto de Coordinación' : target.view === 'comite' ? 'Volver a la sesión de Comité' : 'Volver a la sesión de Paritaria';
 }
 
 const APP_NAVIGATION_EVENT = 'traccion:app-navigation';
