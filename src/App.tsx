@@ -1,6 +1,6 @@
 import { ExcelBackupRetryBanner } from './components/ExcelBackupRetryBanner';
 import { Component, lazy, Suspense, useEffect, useRef, useState, type ErrorInfo, type ReactNode } from 'react';
-import { AlertTriangle, LockKeyhole, X } from 'lucide-react';
+import { AlertTriangle, ArrowLeft, LockKeyhole, X } from 'lucide-react';
 import { nextWriteError } from './services/persistenceNotificationPolicy';
 import { AppUpdateChecker } from './components/AppUpdateChecker';
 import { GlobalBusyIndicator } from './components/GlobalBusyIndicator';
@@ -9,6 +9,8 @@ import { TooltipLayer } from './components/ui/TooltipLayer';
 import { notificationLayout } from './components/ui/notificationStyles';
 import { ToastProvider } from './components/ui/Toast';
 import { Header } from './components/Header';
+import { getNavigationReturnLabel, type AppNavigationBusTarget } from './services/appNavigationBus';
+import { ActionButton } from './components/ui/ActionButton';
 import { Sidebar } from './components/Sidebar';
 import { resolveActiveViewForNavigation, resolveCommitteeOrganForNavigation, type AppView } from './navigation/navigation';
 import { flushPendingModuleChangesBeforeNavigation, startExternalDataSyncPolling, stopExternalDataSyncPolling } from './services/externalDataSync';
@@ -49,7 +51,7 @@ const ActividadesExternasPage = lazy(() => import('./features/actividades-extern
 const VinculogramaPage = lazy(() => import('./features/vinculograma/components/VinculogramaPage').then((m) => ({ default: m.VinculogramaPage })));
 const AyudaEscolarPage = lazy(() => import('./features/ayuda-escolar/components/AyudaEscolarPage').then((m) => ({ default: m.AyudaEscolarPage })));
 
-type NavigationTarget = { view: AppView; recordId?: string; pointId?: string; responsibleFilter?: string; nonce: number };
+type NavigationTarget = AppNavigationBusTarget & { responsibleFilter?: string; nonce: number };
 interface ModuleErrorBoundaryProps { activeView: AppView; children: ReactNode; }
 interface ModuleErrorBoundaryState { error: Error | null; }
 
@@ -287,10 +289,11 @@ export function App() {
     return () => { cancelled = true; };
   }, [activeView]);
 
-  const handleDashboardOpenRecord = (target: { view: AppView; recordId?: string; pointId?: string; responsibleFilter?: string }) => {
+  const handleDashboardOpenRecord = (target: AppNavigationBusTarget & { responsibleFilter?: string }) => {
     void changeActiveView(target.view, { ...target, nonce: Date.now() });
   };
 
+  const returnTarget = navigationTarget?.returnTo;
   return (
     <ToastProvider>
     <ExcelBackupRetryBanner />
@@ -310,6 +313,13 @@ export function App() {
               <BackgroundActivityIndicator />
               <ModuleErrorBoundary activeView={activeView}>
                 <OperationalModuleGuard activeView={activeView}>
+                  {returnTarget && !openingView && (
+                    <nav aria-label="Retorno al origen" className="mb-2 flex items-center gap-2">
+                      <ActionButton icon={ArrowLeft} iconOnly={false} size="sm" variant="secondary" onClick={() => handleDashboardOpenRecord(returnTarget)}>
+                        {getNavigationReturnLabel(returnTarget)}
+                      </ActionButton>
+                    </nav>
+                  )}
                   <Suspense fallback={<ModuleLoading activeView={activeView} />}>
                     {activeView === 'dashboard' && <DashboardCards onOpenRecord={handleDashboardOpenRecord} />}
                     {activeView === 'plantilla' && <PlantillaPage />}
@@ -317,7 +327,7 @@ export function App() {
                     {activeView === 'tareas' && <TareasPage initialTaskId={navigationTarget?.view === 'tareas' ? navigationTarget.recordId : null} initialResponsibleFilter={navigationTarget?.view === 'tareas' ? navigationTarget.responsibleFilter : undefined} navigationNonce={navigationTarget?.view === 'tareas' ? navigationTarget.nonce : undefined} />}
                     {activeView === 'coordinacion' && <CoordinacionPage initialMeetingId={navigationTarget?.view === 'coordinacion' ? navigationTarget.recordId : null} initialPointId={navigationTarget?.view === 'coordinacion' ? navigationTarget.pointId : undefined} navigationNonce={navigationTarget?.view === 'coordinacion' ? navigationTarget.nonce : undefined} />}
                     {activeView === 'comite' && <ComitePage initialOrgan={navigationTarget ? resolveCommitteeOrganForNavigation(navigationTarget.view) : null} initialSessionId={navigationTarget && resolveCommitteeOrganForNavigation(navigationTarget.view) ? navigationTarget.recordId : null} navigationNonce={navigationTarget && resolveCommitteeOrganForNavigation(navigationTarget.view) ? navigationTarget.nonce : undefined} />}
-                    {activeView === 'actas' && <ActasPage />}
+                    {activeView === 'actas' && <ActasPage sourceSessionId={navigationTarget?.view === 'actas' ? navigationTarget.sourceSessionId : undefined} />}
                     {activeView === 'criterios-rrll' && <CriteriosRrllPage />}
                     {activeView === 'teletrabajo' && <TeletrabajoPage initialSolicitudId={navigationTarget?.view === 'teletrabajo' ? navigationTarget.recordId : null} navigationNonce={navigationTarget?.view === 'teletrabajo' ? navigationTarget.nonce : undefined} />}
                     {activeView === 'ticket-restaurante' && <TicketRestaurantePage initialAbsenceId={navigationTarget?.view === 'ticket-restaurante' ? navigationTarget.recordId : null} navigationNonce={navigationTarget?.view === 'ticket-restaurante' ? navigationTarget.nonce : undefined} />}
