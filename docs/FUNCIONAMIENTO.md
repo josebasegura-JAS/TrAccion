@@ -196,7 +196,7 @@ El calendario determina los días teóricos con derecho según las reglas config
 
 - Las ausencias se importan y conservan como registros del proceso.
 - Cada tipo de ausencia dispone de una regla maestra que indica si descuenta Ticket Restaurante.
-- La regla maestra se aplica también al recalcular información histórica; no depende únicamente del valor que tuviera la ausencia el día de su importación.
+- La regla maestra se aplica a nuevas importaciones. Los códigos sin regla requieren una decisión antes de continuar. Guardar reglas no reescribe las ausencias existentes. Las reimportaciones exactas conservan la decisión individual registrada, que puede revisarse en la vista previa.
 - **TEX está configurada funcionalmente para no descontar tickets.**
 - Puede existir una modificación individual deliberada cuando el caso concreto lo requiera.
 - Ausencias solapadas no deben provocar que un mismo día se descuente dos veces.

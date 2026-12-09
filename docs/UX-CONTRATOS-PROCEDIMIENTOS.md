@@ -22,7 +22,7 @@ Usar [los componentes compartidos](ARCHITECTURE.md#14-ui-compartida) y [el patr�
 | Se calcula el derecho, se exporta Excel y se registra una fotografía del pedido realizado. Los movimientos posteriores afectan al total solicitado y quedan identificados. | Presentar juntos cálculo, pedido registrado y movimientos, con acciones claras para exportar y registrar. | El Excel mantiene los datos y el formato previsto. Recalcular conserva la fotografía original. Una corrección mantiene su signo, fecha y motivo. Eliminar un movimiento requiere confirmar y mantener el registro si falla la escritura. |
 | Cotización y Balance anual consultan los resultados con sus reglas de población, vigencias y cierres. | Dar acceso directo a ambos desde consultas e histórico, mostrando periodo y estado. | Se conservan las cifras y el histórico. Una consulta no reabre, cierra ni modifica un periodo. |
 
-El número de empleado se resuelve en Plantilla. Los calendarios, precios y reglas conservan sus vigencias. Se utilizan las fórmulas y persistencia descritas en el [contrato de Ticket Restaurante](FUNCIONAMIENTO.md#8-ticket-restaurante).
+El número de empleado se resuelve en Plantilla. Los calendarios y precios conservan sus vigencias. Los motivos de ausencia nuevos se clasifican antes de completar la importación; guardar reglas no reescribe el histórico y una reimportación exacta conserva las decisiones individuales. Se utilizan las fórmulas y persistencia descritas en el [contrato de Ticket Restaurante](FUNCIONAMIENTO.md#8-ticket-restaurante).
 
 ## Procedimientos por fases
 

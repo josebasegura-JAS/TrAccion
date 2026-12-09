@@ -30,8 +30,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 14 | Actividades Externas y Especiales | integrada | [#648](https://github.com/josebasegura-JAS/TrAccion/pull/648) | `9f67526d2a25278b6a8c78ce0135d006e0636eac` |
 | 15 | Ajustes y módulos restantes | integrada | [#649](https://github.com/josebasegura-JAS/TrAccion/pull/649) | `c4c58c8228ae573384c9530bee661b397531c0c0` |
 | 16 | Accesibilidad y escalado | integrada | [#650](https://github.com/josebasegura-JAS/TrAccion/pull/650) | `0125432cc88af668d56990fbcee5f335c4921c48` |
-| 17 | Eficiencia y coherencia | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/17-contexto-eficiencia) | — |
-| 18 | Auditoría final y regresión integral | pendiente | — | — |
+| 17 | Eficiencia y coherencia | integrada | [#651](https://github.com/josebasegura-JAS/TrAccion/pull/651) | `997f6071ee2cce02274e44e61dfc1800cd15ae7d` |
+| 18 | Auditoría final y regresión integral | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/18-auditoria-final) | — |
 
 ## 01 · Ticket Restaurante
 
@@ -168,3 +168,9 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Tareas incluye los filtros de atención y acciones pendientes en Limpiar todo, sin alterar la ordenación. Actividades Externas permite restablecer la bandeja. Plantilla evita el doble botón de limpieza y memoriza estadísticas y opciones derivadas de la población; el rótulo de la exportación corresponde a los filtros diferidos que producen sus filas. No se afirma una mejora de rendimiento medida.
 - Indicador global: no repetir un éxito histórico al suscribirse, conservando avisos pendientes, errores y éxitos nuevos. Se mantienen los banners persistentes de fallos de escritura; no se suprimen avisos de seguridad.
 - Regresiones del estado de vista y feedback, revisión estática. Pendientes GitHub Actions y prueba manual final. Siguiente: auditoría final y regresión integral (18).
+- PR #651 integrada tras [validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48272851596): 338 archivos Vitest, 2235 pruebas aprobadas; web 2 y Electron 13.
+
+## 18 · Auditoría final y regresión integral
+
+- Se detecta divergencia con `main` (`665ece2ccaad6e80915b2e46ff910829a5a70672`): 12 commits exclusivos, siete archivos de Ticket Restaurante. Se integran sus reglas de ausencia en esta rama, conservando la navegación y el control mensual UX. Las importaciones pendientes de clasificar siguen visibles, no permiten confirmar la revisión y participan en la protección de borradores. Guardar reglas no reescribe ausencias históricas. Se actualiza la ayuda y se añaden regresiones.
+- Véase [informe de cierre y protocolo de aceptación](UX-CONSOLIDATION-FINAL.md). La validación de #651 corresponde a la revisión anterior a esta reconciliación; no certifica el commit nuevo. No se modifica `main`, ni el mecanismo de distribución ni el motor SQLite.

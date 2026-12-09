@@ -46,7 +46,7 @@ const SECTIONS: readonly Section[] = [
     items: [
       { id: 'personas', label: 'Personas' },
       { id: 'calendarios', label: 'Calendarios' },
-      { id: 'tiposAusencia', label: 'Tipos de ausencia' },
+      { id: 'tiposAusencia', label: 'Reglas de ausencias' },
     ],
   },
 ];

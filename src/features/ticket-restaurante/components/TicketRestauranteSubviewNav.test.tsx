@@ -49,7 +49,7 @@ describe('navegación de Ticket Restaurante', () => {
   it.each([
     ['personas', 'Personas'],
     ['calendarios', 'Calendarios'],
-    ['tiposAusencia', 'Tipos de ausencia'],
+    ['tiposAusencia', 'Reglas de ausencias'],
   ] as Array<[TicketRestauranteSubview, string]>)('mantiene accesibles las herramientas de configuración en %s', (activeSubview, label) => {
     const onChange = vi.fn();
     const onOpenPrice = vi.fn();

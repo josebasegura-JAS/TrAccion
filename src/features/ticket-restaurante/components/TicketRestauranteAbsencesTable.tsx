@@ -76,6 +76,7 @@ export function AbsencesTable({
   onEdit,
   onExportModel,
   onImport,
+  onOpenRules,
   onMonthChange,
   onNextMonth,
   onPreviousMonth,
@@ -92,6 +93,7 @@ export function AbsencesTable({
   onEdit: (absence: TicketRestaurantAbsence) => void;
   onExportModel: () => void;
   onImport: () => void;
+  onOpenRules?: () => void;
   onMonthChange: (value: string) => void;
   onNextMonth: () => void;
   onPreviousMonth: () => void;
@@ -257,6 +259,11 @@ export function AbsencesTable({
             <ActionButton icon={FileDown} iconOnly={false} onClick={onExportModel} size="sm" variant="secondary">
               Modelo ausencias
             </ActionButton>
+            {onOpenRules ? (
+              <ActionButton iconOnly={false} onClick={onOpenRules} size="sm" variant="secondary">
+                Reglas de ausencias
+              </ActionButton>
+            ) : null}
             <ActionButton iconOnly={false} onClick={onImport} size="sm" variant="import">
               Importar ausencias
             </ActionButton>
