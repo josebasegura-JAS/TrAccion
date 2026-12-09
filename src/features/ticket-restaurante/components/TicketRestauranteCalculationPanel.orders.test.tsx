@@ -3,10 +3,12 @@ import { afterAll, afterEach, beforeAll, describe, expect, it, vi } from 'vitest
 import { ToastProvider } from '../../../components/ui/Toast';
 import type { TicketConfigUpdate } from '../store/useTicketRestauranteWriteActions';
 import { CalculationPanel } from './TicketRestauranteCalculationPanel';
+import { filterTicketOrderReviewRows, ticketOrderReviewReasons } from './ticketOrderReview';
 import {
   calculateMonthlyTicketOrder,
   DEFAULT_TICKET_RESTAURANT_CONFIG,
   normalizeTicketRestaurantConfig,
+  type TicketPersonCalculation,
   type TicketOrderMovement,
   type TicketRestaurantConfig,
 } from '../domain/ticketRestaurante';
@@ -126,3 +128,76 @@ function renderRegisteredOrder(
     exportPayload={{ title: 'Pedido', filename: 'pedido', columns: [], rows: calculation.rows }}
     onUpdateConfig={onUpdateConfig} onMonthChange={vi.fn()} onNextMonth={vi.fn()} onPreviousMonth={vi.fn()} onYearChange={vi.fn()} />, { wrapper: ToastProvider });
 }
+
+function reviewRow(empleado: string, nombreApellidos: string, overrides: Partial<TicketPersonCalculation> = {}): TicketPersonCalculation {
+  return {
+    empleado, nombreApellidos, nombre: nombreApellidos, apellido1: '', apellido2: '', dni: '12345678Z',
+    puesto: 'Prueba', calendario: 'General', diasTeoricos: 20, diasSinTicket: 0, ausenciasMes: 0,
+    hojasGastoMes: 0, deudaEntrante: 0, ausenciasAplicadas: 0, deudaPendiente: 0,
+    ticketsFinales: 20, importe: 200, ausenciaIds: [], ausenciaDiasDescontados: {},
+    deudaEntranteDetalle: [], deudaAplicadaDetalle: [], deudaPendienteDetalle: [], hojaGastoDetalle: [],
+    ...overrides,
+  };
+}
+
+describe('revisión del cálculo por incidencias', () => {
+  const normal = reviewRow('100', 'Ana Normal');
+  const debt = reviewRow('200', 'Beñat Deuda', { deudaPendiente: 2, ticketsFinales: 0, importe: 0 });
+  const missing = reviewRow('300', 'Carmen DNI', { dni: '' });
+  const excluded = reviewRow('400', 'David Excluido', { excludedFromOrder: true, ticketsFinales: 0, importe: 0 });
+  const manual = reviewRow('500', 'Eva Manual', { manualEntry: true, ticketsFinales: 3, importe: 30 });
+  const rows = [normal, debt, missing, excluded, manual];
+
+  it('filtra sin modificar filas, incluye avisos de exportación y distingue la revisión de la población manual', () => {
+    const suggested = new Set(['100']);
+    const before = JSON.stringify(rows);
+    expect(filterTicketOrderReviewRows(rows, suggested, 'exceptions').map((row) => row.empleado)).toEqual(['100', '200', '300', '400']);
+    expect(filterTicketOrderReviewRows(rows, suggested, 'zero')).toEqual([debt]);
+    expect(filterTicketOrderReviewRows(rows, suggested, 'missingDni')).toEqual([missing]);
+    expect(filterTicketOrderReviewRows(rows, suggested, 'overrides')).toEqual([excluded]);
+    expect(filterTicketOrderReviewRows(rows, suggested, 'all', 'benat')).toEqual([debt]);
+    expect(ticketOrderReviewReasons(normal, true)).toEqual(['Revisar baja ENF/ACC']);
+    expect(ticketOrderReviewReasons(reviewRow('600', 'Sin calendario', { calendario: 'Sin calendario', ticketsFinales: 0 }), false)).toContain('Sin calendario');
+    expect(JSON.stringify(rows)).toBe(before);
+  });
+
+  it('muestra incidencias inicialmente, recupera todas las filas y registra el pedido completo solo tras confirmar', async () => {
+    const config = normalizeTicketRestaurantConfig({ ...DEFAULT_TICKET_RESTAURANT_CONFIG, monthlyOrders: {}, orderMovements: [] });
+    const baseCalculation = calculateMonthlyTicketOrder([], [], [], config, 2026, 12);
+    const calculation = { ...baseCalculation, rows: [normal, debt, manual],
+      totals: { ...baseCalculation.totals, personas: 3, ticketsFinales: 23, importe: 230 } };
+    const persist = vi.fn();
+    const onUpdateConfig = vi.fn(async (update: TicketConfigUpdate) => {
+      persist(typeof update === 'function' ? update(config) : update);
+      return { ok: true };
+    });
+    const props = {
+      absences: [], calendars: [], calculation, config, mode: 'monthly' as const, month: 12, year: 2026,
+      exportPayload: { title: 'Pedido', filename: 'pedido', columns: [], rows: calculation.rows },
+      onUpdateConfig, onMonthChange: vi.fn(), onNextMonth: vi.fn(), onPreviousMonth: vi.fn(), onYearChange: vi.fn(),
+    };
+    render(<CalculationPanel {...props} />, { wrapper: ToastProvider });
+    expect(screen.getByText('Beñat Deuda')).toBeInTheDocument();
+    expect(screen.queryByText('Ana Normal')).not.toBeInTheDocument();
+    expect(screen.getByText(/Mostrando 1 de 2 personas ordinarias/)).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Ver todas' }));
+    expect(screen.getByText('Ana Normal')).toBeInTheDocument();
+    fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar persona en el cálculo' }), { target: { value: 'benat' } });
+    expect(screen.queryByText('Ana Normal')).not.toBeInTheDocument();
+    expect(screen.getByText('Beñat Deuda')).toBeInTheDocument();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pedido realizado' }));
+    const dialog = screen.getByRole('dialog', { name: 'Confirmar pedido realizado' });
+    expect(dialog).toHaveTextContent('23 tickets');
+    expect(onUpdateConfig).not.toHaveBeenCalled();
+    fireEvent.click(within(dialog).getByRole('button', { name: 'Cancelar' }));
+    await waitFor(() => expect(screen.getByRole('button', { name: 'Registrar pedido realizado' })).toBeEnabled());
+    expect(onUpdateConfig).not.toHaveBeenCalled();
+    fireEvent.click(screen.getByRole('button', { name: 'Registrar pedido realizado' }));
+    fireEvent.click(within(screen.getByRole('dialog', { name: 'Confirmar pedido realizado' })).getByRole('button', { name: 'Registrar pedido' }));
+    await waitFor(() => expect(persist).toHaveBeenCalledWith(expect.objectContaining({
+      monthlyOrders: { '2026-12': expect.objectContaining({ totalTickets: 23, totalAmount: 230,
+        rows: [expect.objectContaining({ empleado: '100', tickets: 20 }), expect.objectContaining({ empleado: '200', tickets: 0 }), expect.objectContaining({ empleado: '500', tickets: 3 })],
+      }) },
+    })));
+  });
+});
