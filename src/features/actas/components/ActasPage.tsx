@@ -22,6 +22,7 @@ import { ActaTypeManagerModal } from './ActaTypeManagerModal';
 import { ActaEditorModal } from './ActaEditorModal';
 import { ActasWorkflow } from './ActasWorkflow';
 import { ActasOperationalView } from './ActasOperationalView';
+import { LinkedSessionActas } from './LinkedSessionActas';
 import {
   ACTAS_HELP_SECTIONS,
   type ActaColumnId,
@@ -48,7 +49,7 @@ import {
   validColumnIds,
 } from './actasPage.helpers';
 
-export function ActasPage() {
+export function ActasPage({ sourceSessionId }: { sourceSessionId?: string } = {}) {
   const {
     actas,
     actaTypes,
@@ -151,12 +152,12 @@ export function ActasPage() {
     }
 
     const needsHistoricalActas = Boolean(
-      search.trim() || yearFilter || Object.values(openHistoryYears).some(Boolean),
+      sourceSessionId || search.trim() || yearFilter || Object.values(openHistoryYears).some(Boolean),
     );
     if (needsHistoricalActas) {
       loadHistoricalActas();
     }
-  }, [hasLoadedHistoricalActas, loadHistoricalActas, openHistoryYears, search, yearFilter]);
+  }, [hasLoadedHistoricalActas, loadHistoricalActas, openHistoryYears, search, sourceSessionId, yearFilter]);
 
   useEffect(() => {
     setOutlookTemplate(loadActasOutlookTemplate());
@@ -391,7 +392,7 @@ export function ActasPage() {
           setDeadlineWasAutoUpdated(true);
         }
         setOutlookDraftStatus(
-          result.message || 'Borrador Outlook abierto. El acta ha pasado a Pendiente de alegaciones.',
+          `${result.message || 'Borrador Outlook abierto.'} El acta ha pasado a Pendiente de alegaciones. El envío del correo debe realizarse en Outlook.`,
         );
         setOutlookDraftStatusIsError(false);
       } catch (error) {
@@ -918,6 +919,9 @@ export function ActasPage() {
         helpSections={ACTAS_HELP_SECTIONS}
         helpSubtitle="Guía rápida del ciclo de actas, estados, alegaciones e histórico."
       />
+      {sourceSessionId && (
+        <LinkedSessionActas actas={actas} sourceSessionId={sourceSessionId} historicalLoaded={hasLoadedHistoricalActas} onOpen={openEditor} onReload={loadHistoricalActas} />
+      )}
       {isWorkflowHome ? (
         <ActasWorkflow
           actas={actas}
