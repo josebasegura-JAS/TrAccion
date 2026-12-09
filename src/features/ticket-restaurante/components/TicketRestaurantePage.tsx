@@ -60,6 +60,8 @@ import { TicketRestaurantePeopleImportModal } from './TicketRestaurantePeopleImp
 import { TicketRestauranteManualDebtPanel } from './TicketRestauranteManualDebtPanel';
 import { TicketRestauranteManualPeoplePanel } from './TicketRestauranteManualPeoplePanel';
 import { TicketRestauranteAnnualBalance } from './TicketRestauranteAnnualBalance';
+import { getUnconfiguredAbsenceMotives, applyAbsenceTypeRules } from '../domain/absenceTypeRules';
+import type { TicketAbsenceTypeRule } from '../domain/ticketRestauranteTypes';
 import { TicketRestauranteAbsenceTypesPanel } from './TicketRestauranteAbsenceTypesPanel';
 import {
   TicketRestauranteAbsenceImportHelpModal,
@@ -162,6 +164,8 @@ export function TicketRestaurantePage({
   const calendarDayDraftIdRef = useRef<string | null>(null);
   const [previewRows, setPreviewRows] = useState<TicketRestaurantAbsencePreviewRow[]>([]);
   const [importMessage, setImportMessage] = useState('');
+  const [pendingAbsenceMotives, setPendingAbsenceMotives] = useState<string[]>([]);
+  const pendingAbsenceFile = useRef<File | null>(null);
   const [peopleImportMessage, setPeopleImportMessage] = useState('');
   const [peopleImportPreview, setPeopleImportPreview] = useState<TicketPeopleImportResult | null>(null);
   const [peopleImportFileName, setPeopleImportFileName] = useState('');
@@ -674,11 +678,13 @@ export function TicketRestaurantePage({
     setManutencionMonth(next.month);
   };
 
-  const handleImportFile = async (file: File | null) => {
+  const handleImportFile = async (file: File | null, rules = config.absenceTypeRules ?? []) => {
     if (!file) {
       return;
     }
 
+    pendingAbsenceFile.current = null;
+    setPendingAbsenceMotives([]);
     setAbsenceImportFileName(file.name);
     setImportMessage(`Procesando ${file.name}...`);
 
@@ -701,18 +707,32 @@ export function TicketRestaurantePage({
       const activePersonRows = rows.filter((row) =>
         activeTicketEmployeeNumbers.has(normalizeTicketEmployeeNumber(row.empleado)),
       );
-      const absenceRuleMap = new Map(
-        (config.absenceTypeRules ?? []).map((rule) => [rule.motivo.trim().toUpperCase(), rule.descuentaTicket]),
-      );
-      const rowsWithTypeRules = activePersonRows.map((row) => {
-        const configured = absenceRuleMap.get(row.motivo.trim().toUpperCase());
-        return typeof configured === 'boolean' ? { ...row, afectaTicket: configured } : row;
-      });
+      const pending = getUnconfiguredAbsenceMotives(activePersonRows, rules);
+      if (pending.length > 0) {
+        pendingAbsenceFile.current = file;
+        setPendingAbsenceMotives(pending);
+        setPreviewRows([]);
+        setEditingAbsenceId(null);
+        setIsPreviewOpen(false);
+        setImportMessage('Configura los nuevos motivos antes de continuar la importación.');
+        setActiveSubview('tiposAusencia');
+        return;
+      }
+      const rowsWithTypeRules = applyAbsenceTypeRules(activePersonRows, rules);
       const rowsWithCalendarImpact = applyCalendarTicketImpactToPreviewRows(rowsWithTypeRules);
+      // Una reimportación exacta no cambia decisiones individuales ya guardadas.
+      const existingByKey = new Map(absences.filter((row) => !row.deletedAt).map((row) => [
+        [normalizeTicketEmployeeNumber(row.empleado), row.motivo.trim().toUpperCase(), row.desde, row.hasta].join('|'),
+        row.afectaTicket,
+      ]));
+      const rowsPreservingDecisions = rowsWithCalendarImpact.map((row) => {
+        const previous = existingByKey.get([normalizeTicketEmployeeNumber(row.empleado), row.motivo.trim().toUpperCase(), row.desde, row.hasta].join('|'));
+        return typeof previous === 'boolean' ? { ...row, afectaTicket: previous } : row;
+      });
       // Conservamos también las ausencias que no afectan a ticket. Son parte
       // del histórico y, sobre todo, deben poder guardarse como "No" sin
       // desaparecer de la importación.
-      const rowsWithTicketRight = rowsWithCalendarImpact;
+      const rowsWithTicketRight = rowsPreservingDecisions;
       const ignoredWithoutActiveRight = rows.length - activePersonRows.length;
       const ignoredWithoutTicketDay = rowsWithCalendarImpact.length - rowsWithTicketRight.length;
       const rowsWithErrors = rowsWithTicketRight.filter((row) => row.errors.length > 0).length;
@@ -1590,6 +1610,7 @@ export function TicketRestaurantePage({
             exportCsv('modelo-ausencias-ticket-restaurante.csv', ABSENCE_MODEL_HEADERS, [])
           }
           onImport={() => setIsAbsenceImportHelpOpen(true)}
+          onOpenRules={() => setActiveSubview('tiposAusencia')}
           onMonthChange={handleAbsenceMonthChange}
           onNextMonth={() => moveAbsenceMonth(1)}
           onPreviousMonth={() => moveAbsenceMonth(-1)}
@@ -1601,24 +1622,27 @@ export function TicketRestaurantePage({
         <TicketRestauranteAbsenceTypesPanel
           absences={absences}
           config={config}
-          onSave={async (rules) => {
-            const ruleMap = new Map(rules.map((rule) => [rule.motivo.trim().toUpperCase(), rule.descuentaTicket]));
-            const nextAbsences = absences.map((absence) => {
-              if (absence.deletedAt) return absence;
-              const configured = ruleMap.get(absence.motivo.trim().toUpperCase());
-              return typeof configured === 'boolean' ? { ...absence, afectaTicket: configured } : absence;
-            });
-            const absenceResult = await saveAbsences(nextAbsences);
-            if (!absenceResult.ok) {
-              toast.error(absenceResult.message ?? 'No se han podido actualizar las ausencias existentes.');
-              return;
-            }
+          pendingMotives={pendingAbsenceMotives}
+          onCancelImport={() => {
+            pendingAbsenceFile.current = null;
+            setPendingAbsenceMotives([]);
+            setImportMessage('Importación cancelada.');
+            setActiveSubview('ausencias');
+          }}
+          onSave={async (rules: TicketAbsenceTypeRule[]) => {
+            // Solo se persiste la configuración: no se reescribe el histórico
+            // ni se pierden decisiones individuales ya guardadas.
             const configResult = await updateConfig({ ...config, absenceTypeRules: rules });
             if (!configResult.ok) {
               toast.error(configResult.message ?? 'No se han podido guardar las reglas de ausencia.');
               return;
             }
-            toast.success('Reglas de ausencia guardadas y aplicadas.');
+            toast.success('Reglas de ausencia guardadas.');
+            const file = pendingAbsenceFile.current;
+            if (file && getUnconfiguredAbsenceMotives(pendingAbsenceMotives.map((motivo) => ({ motivo })), rules).length === 0) {
+              setActiveSubview('ausencias');
+              await handleImportFile(file, rules);
+            }
           }}
         />
       ) : activeSubview === 'manutenciones' ? (
