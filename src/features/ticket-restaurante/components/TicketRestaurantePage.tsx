@@ -60,7 +60,7 @@ import { TicketRestaurantePeopleImportModal } from './TicketRestaurantePeopleImp
 import { TicketRestauranteManualDebtPanel } from './TicketRestauranteManualDebtPanel';
 import { TicketRestauranteManualPeoplePanel } from './TicketRestauranteManualPeoplePanel';
 import { TicketRestauranteAnnualBalance } from './TicketRestauranteAnnualBalance';
-import { getUnconfiguredAbsenceMotives, applyAbsenceTypeRules } from '../domain/absenceTypeRules';
+import { getUnconfiguredAbsenceMotives, applyAbsenceTypeRules, preserveExistingAbsenceDecisions, normalizeAbsenceMotive } from '../domain/absenceTypeRules';
 import type { TicketAbsenceTypeRule } from '../domain/ticketRestauranteTypes';
 import { TicketRestauranteAbsenceTypesPanel } from './TicketRestauranteAbsenceTypesPanel';
 import {
@@ -721,14 +721,7 @@ export function TicketRestaurantePage({
       const rowsWithTypeRules = applyAbsenceTypeRules(activePersonRows, rules);
       const rowsWithCalendarImpact = applyCalendarTicketImpactToPreviewRows(rowsWithTypeRules);
       // Una reimportación exacta no cambia decisiones individuales ya guardadas.
-      const existingByKey = new Map(absences.filter((row) => !row.deletedAt).map((row) => [
-        [normalizeTicketEmployeeNumber(row.empleado), row.motivo.trim().toUpperCase(), row.desde, row.hasta].join('|'),
-        row.afectaTicket,
-      ]));
-      const rowsPreservingDecisions = rowsWithCalendarImpact.map((row) => {
-        const previous = existingByKey.get([normalizeTicketEmployeeNumber(row.empleado), row.motivo.trim().toUpperCase(), row.desde, row.hasta].join('|'));
-        return typeof previous === 'boolean' ? { ...row, afectaTicket: previous } : row;
-      });
+      const rowsPreservingDecisions = preserveExistingAbsenceDecisions(rowsWithCalendarImpact, absences);
       // Conservamos también las ausencias que no afectan a ticket. Son parte
       // del histórico y, sobre todo, deben poder guardarse como "No" sin
       // desaparecer de la importación.
@@ -837,7 +830,15 @@ export function TicketRestaurantePage({
     value: string | boolean,
   ) => {
     setPreviewRows((rows) =>
-      rows.map((row) => (row.id === rowId ? { ...row, [field]: value, errors: [] } : row)),
+      rows.map((row) => {
+        if (row.id !== rowId) return row;
+        const next = { ...row, [field]: value, errors: [] };
+        if (field === 'motivo' && typeof value === 'string' && normalizeAbsenceMotive(row.motivo) !== normalizeAbsenceMotive(value)) {
+          const rule = (config.absenceTypeRules ?? []).find((item) => normalizeAbsenceMotive(item.motivo) === normalizeAbsenceMotive(value));
+          if (rule) return { ...next, afectaTicket: rule.descuentaTicket };
+        }
+        return next;
+      }),
     );
   };
 
