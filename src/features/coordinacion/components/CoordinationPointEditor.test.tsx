@@ -184,7 +184,7 @@ it('abre la tarea vinculada conservando reunión y punto exactos para el retorno
         point={makePoint({ origin: 'task', taskId: 'task-1' })}
       />,
     );
-    fireEvent.click(screen.getByRole('button', { name: 'Abrir tarea' }));
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir la tarea vinculada' }));
     expect(listener).toHaveBeenCalledWith({
       view: 'tareas', recordId: 'task-1',
       returnTo: { view: 'coordinacion', recordId: 'meeting-1', pointId: 'point-1' },
