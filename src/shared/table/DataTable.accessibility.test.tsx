@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { DataTable, type DataTableColumn } from './DataTable';
 
 type ColumnId = 'name' | 'status' | 'actions';
@@ -12,7 +12,29 @@ const columns: DataTableColumn<Row, ColumnId>[] = [
   { id: 'actions', header: 'Acciones', width: 100, isActionColumn: true, render: () => 'Detalle' },
 ];
 
-afterEach(cleanup);
+// jsdom no implementa el desplazamiento de elementos. Reproducir su efecto
+// sobre las coordenadas sin modificar DataTable ni las comprobaciones de teclado.
+const originalScrollTo = Object.getOwnPropertyDescriptor(HTMLElement.prototype, 'scrollTo');
+
+beforeEach(() => {
+  Object.defineProperty(HTMLElement.prototype, 'scrollTo', {
+    configurable: true,
+    writable: true,
+    value(this: HTMLElement, x: number, y: number) {
+      this.scrollLeft = x;
+      this.scrollTop = y;
+    },
+  });
+});
+
+afterEach(() => {
+  cleanup();
+  if (originalScrollTo) {
+    Object.defineProperty(HTMLElement.prototype, 'scrollTo', originalScrollTo);
+  } else {
+    Reflect.deleteProperty(HTMLElement.prototype, 'scrollTo');
+  }
+});
 
 describe('navegación accesible de DataTable', () => {
   it('permite reordenar por teclado conservando el foco y dejando fija la columna de acciones', () => {
