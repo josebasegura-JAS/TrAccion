@@ -2,6 +2,7 @@ import { cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CoordinationPoint } from '../domain/coordinacion';
 import { CoordinationPointEditor } from './CoordinationPointEditor';
+import { getNavigationReturnLabel, subscribeToAppNavigation } from '../../../services/appNavigationBus';
 
 function editResult(value: string) {
   const editor = screen.getByRole('textbox', { name: 'Resultado / acuerdos' });
@@ -164,4 +165,33 @@ describe('CoordinationPointEditor remote synchronization', () => {
     expect(onRemoteConflictChange).not.toHaveBeenCalledWith('point-1', true);
     expect(onRemoteConflictChange).toHaveBeenCalledWith('point-1', false);
   });
+});
+
+it('abre la tarea vinculada conservando reunión y punto exactos para el retorno', () => {
+  const listener = vi.fn();
+  const unsubscribe = subscribeToAppNavigation(listener);
+  try {
+    render(
+      <CoordinationPointEditor
+        index={0}
+        isUnion={false}
+        meetingOpen
+        meetingId="meeting-1"
+        onConvertToTask={vi.fn()}
+        onDelete={vi.fn()}
+        onDraftChange={vi.fn()}
+        onRemoteConflictChange={vi.fn()}
+        point={makePoint({ origin: 'task', taskId: 'task-1' })}
+      />,
+    );
+    fireEvent.click(screen.getByRole('button', { name: 'Abrir tarea' }));
+    expect(listener).toHaveBeenCalledWith({
+      view: 'tareas', recordId: 'task-1',
+      returnTo: { view: 'coordinacion', recordId: 'meeting-1', pointId: 'point-1' },
+    });
+    expect(getNavigationReturnLabel({ view: 'coordinacion', recordId: 'meeting-1', pointId: 'point-1' })).toBe('Volver al punto de Coordinación');
+  } finally {
+    unsubscribe();
+    cleanup();
+  }
 });
