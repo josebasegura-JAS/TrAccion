@@ -25,8 +25,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 09 | Ticket Restaurante · integración de entradas | integrada | [#642](https://github.com/josebasegura-JAS/TrAccion/pull/642) | `ec7343302cb9dd7e8de81b9b71b59c036d80dbf2` |
 | 10 | Ticket Restaurante · gestión por excepciones y pedido | integrada | [#643](https://github.com/josebasegura-JAS/TrAccion/pull/643) | `e2b533b86f24699413d97ad599ac18ad304f8f7c` |
 | 11 | Lotería | integrada | [#644](https://github.com/josebasegura-JAS/TrAccion/pull/644) | `55d52564d21950490a615f2d30376f73635f190d` |
-| 12 | Teletrabajo | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/12-teletrabajo) | — |
-| 13 | Comité, Paritaria, Actas y Coordinación | pendiente | — | — |
+| 12 | Teletrabajo | integrada | [#646](https://github.com/josebasegura-JAS/TrAccion/pull/646) | `684f2191f8e7d7919e0ba722970d6bd8ce9758cb` |
+| 13 | Comité, Paritaria, Actas y Coordinación | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/13-continuidad-operativa) | — |
 | 14 | Actividades Externas y Especiales | pendiente | — | — |
 | 15 | Ajustes y módulos restantes | pendiente | — | — |
 | 16 | Accesibilidad y escalado | pendiente | — | — |
@@ -129,3 +129,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Navegación a un expediente desde otro módulo abre su periodo y modalidad. Limpiar filtros no cambia el periodo; el selector sigue permitiendo volver al actual. Histórico accesible desde el resumen sin cambiar el periodo de trabajo; conserva su alcance de periodos anteriores y excluye el periodo ya mostrado en la tabla principal.
 - Se conservan las reglas de antigüedad, cobertura por día/grupo, clasificación, decisiones administrativas, cierre ordinario y alcances de Excel Dirección. Los nuevos filtros de presentación afectan a las exportaciones de vista actual según su contrato existente, no al informe extraordinario completo.
 - Se añaden pruebas de selector y filtros. Revisión estática; pendientes GitHub Actions y comprobación manual final. Siguiente: Comité, Paritaria, Actas y Coordinación (13).
+- PR #646 integrada tras [validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48249231642).
+
+## 13 · Comité, Paritaria, Actas y Coordinación
+
+- Las sesiones históricas ofrecen consultar sus actas por `sourceSessionId`, incluidas las cerradas; no se deducen vínculos por título ni fecha. El retorno conserva órgano y sesión y abre el grupo anual correspondiente. La consulta puede reintentarse si falta el histórico.
+- Desde un punto de Coordinación se abre su tarea de referencia y se conserva la reunión y el punto para regresar. Si la tarea no está en el conjunto activo, se solicita la carga histórica existente una vez por navegación. El guion con cambios pendientes participa en la protección global y en la confirmación al volver al listado. Se bloquea sustituir una reunión con cambios pendientes por otra mediante navegación directa.
+- Los textos de Actas distinguen preparar el correo de enviarlo desde Outlook. Se conserva el comportamiento vigente del plazo de alegaciones y sus transiciones.
+- Tres casos de regresión añadidos para referencias exactas, consulta histórica y destino de retorno. Revisión estática; pendientes GitHub Actions y verificación manual de navegación completa y borradores. Sin cambios en cierres, reglas de negocio, formatos ni motor SQLite. Siguiente: Actividades Externas y Especiales (14).

@@ -9,6 +9,7 @@ import { ActionButton } from '../../../components/ui/ActionButton';
 import { Field, Input, Select, Textarea } from '../../../components/ui/Field';
 import { StatusBadge } from '../../../components/ui/StatusBadge';
 import { useAppDialog } from '../../../hooks/useAppDialog';
+import { setEditorDirty, unregisterDirtyEditor } from '../../../services/dirtyEditors';
 import { syncCoordinacionExcelBackup } from '../../../shared/export/coordinacionExcelBackup';
 import { ExportPrintButtons } from '../../../shared/print/ExportPrintButtons';
 import { useConfiguracionStore } from '../../configuracion/store/useConfiguracionStore';
@@ -97,6 +98,11 @@ export function CoordinacionPage({ initialMeetingId = null, initialPointId, navi
   const [hasUnsavedMeetingChanges, setHasUnsavedMeetingChanges] = useState(false);
   const processedNavigationNonceRef = useRef<number | undefined>(undefined);
   const { confirm, dialogNode } = useAppDialog();
+  useEffect(() => {
+    const editorId = 'coordinacion:guion';
+    setEditorDirty(editorId, hasUnsavedMeetingChanges, { recoverableOnNavigation: false });
+    return () => unregisterDirtyEditor(editorId);
+  }, [hasUnsavedMeetingChanges]);
 
   useEffect(() => { load(); loadTasks(); loadConfig(); }, [load, loadConfig, loadTasks]);
 
@@ -105,12 +111,16 @@ export function CoordinacionPage({ initialMeetingId = null, initialPointId, navi
     const target = meetings.find((meeting) => meeting.id === initialMeetingId);
     if (!target) return;
     processedNavigationNonceRef.current = navigationNonce;
+    if (selectedId !== target.id && (dirtyPointIdsRef.current.size > 0 || isSavingMeeting)) {
+      setStatus('Guarda o descarta primero los cambios del guion actual antes de abrir otra reunión.');
+      return;
+    }
     setArea(target.area);
     setSelectedId(target.id);
     const pointExists = initialPointId && target.points.some((point) => point.id === initialPointId);
     setActivePointId(pointExists ? initialPointId : target.points[0]?.id ?? null);
     if (initialPointId && !pointExists) setStatus('El punto de origen ya no existe. Se ha abierto la reunión correspondiente.');
-  }, [initialMeetingId, initialPointId, meetings, navigationNonce]);
+  }, [initialMeetingId, initialPointId, isSavingMeeting, meetings, navigationNonce, selectedId]);
 
   const activeTasks = useMemo(() => tasks.filter(isActiveTask).sort((a, b) => a.titulo.localeCompare(b.titulo, 'es')), [tasks]);
   const directionAutoTaskCount = useMemo(() => directionMeetingTasks(activeTasks, markedTaskIds).length, [activeTasks, markedTaskIds]);
@@ -155,6 +165,12 @@ export function CoordinacionPage({ initialMeetingId = null, initialPointId, navi
     conflictingPointIdsRef.current = new Set();
     setHasUnsavedMeetingChanges(false);
   }, [selectedId]);
+
+  const leaveMeeting = async () => {
+    if (isSavingMeeting) return;
+    if (dirtyPointIdsRef.current.size > 0 && !await confirm('Hay cambios sin guardar en el guion. Si vuelves al listado, se perderán. ¿Continuar?', { title: 'Cambios sin guardar', confirmLabel: 'Salir sin guardar', cancelLabel: 'Seguir editando', danger: true })) return;
+    setSelectedId(null);
+  };
 
   const handlePointDraftChange = useCallback((pointId: string, draft: CoordinationPointDraft, dirty: boolean) => {
     pointDraftsRef.current[pointId] = draft;
@@ -484,7 +500,7 @@ export function CoordinacionPage({ initialMeetingId = null, initialPointId, navi
       <PageHeader title="Coordinación" helpSections={COORDINACION_HELP_SECTIONS} helpSubtitle="Guía rápida para preparar reuniones, vincular tareas y conservar el histórico." />
       <div className="flex flex-wrap items-center justify-between gap-3">
         <div>
-          <button className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-metro-muted hover:text-metro-text" onClick={() => setSelectedId(null)} type="button"><ChevronLeft size={15}/>Volver</button>
+          <button className="mb-2 inline-flex items-center gap-1 text-xs font-semibold text-metro-muted hover:text-metro-text" disabled={isSavingMeeting} onClick={() => void leaveMeeting()} type="button"><ChevronLeft size={15}/>Volver a reuniones</button>
           <p className="text-xs font-semibold uppercase tracking-[0.22em] text-metro-red">Coordinación · {meetingContext(selected)} · {formatCoordinationDate(selected.date)}</p>
           <h2 className="mt-1 text-2xl font-bold text-metro-text">{coordinationMeetingDisplayTitle(selected)}</h2>
           {meetingMeta && <p className="mt-1 text-sm text-metro-muted">{meetingMeta}</p>}
@@ -541,6 +557,7 @@ export function CoordinacionPage({ initialMeetingId = null, initialPointId, navi
                 index={index}
                 isUnion={isUnion}
                 meetingOpen={selected.status === 'open'}
+                meetingId={selected.id}
                 onConvertToTask={(pointId) => setTaskCreation({ pointId })}
                 onDelete={(pointId, title) => void handleDeleteManualPoint(pointId, title)}
                 onDraftChange={handlePointDraftChange}
