@@ -65,6 +65,9 @@ import { TicketRestauranteManualDebtPanel } from './TicketRestauranteManualDebtP
 import { TicketRestauranteManualPeoplePanel } from './TicketRestauranteManualPeoplePanel';
 import { TicketRestauranteAnnualBalance } from './TicketRestauranteAnnualBalance';
 import { TicketRestauranteAbsenceTypesPanel } from './TicketRestauranteAbsenceTypesPanel';
+import { getUnconfiguredAbsenceMotives, applyAbsenceTypeRules, preserveExistingAbsenceDecisions, normalizeAbsenceMotive } from '../domain/absenceTypeRules';
+import type { TicketAbsenceTypeRule } from '../domain/ticketRestauranteTypes';
+import { ActionButton } from '../../../components/ui/ActionButton';
 import {
   TicketRestauranteAbsenceImportHelpModal,
   TicketRestauranteManutencionMonthModal,
@@ -168,6 +171,9 @@ export function TicketRestaurantePage({
   const calendarDayDraftIdRef = useRef<string | null>(null);
   const [previewRows, setPreviewRows] = useState<TicketRestaurantAbsencePreviewRow[]>([]);
   const [importMessage, setImportMessage] = useState('');
+  const [pendingAbsenceMotives, setPendingAbsenceMotives] = useState<string[]>([]);
+  const pendingAbsenceFile = useRef<File | null>(null);
+  const absenceImportEditorId = useId();
   const [peopleImportMessage, setPeopleImportMessage] = useState('');
   const [peopleImportPreview, setPeopleImportPreview] = useState<TicketPeopleImportResult | null>(null);
   const [peopleImportFileName, setPeopleImportFileName] = useState('');
@@ -390,7 +396,11 @@ export function TicketRestaurantePage({
     [calculationMonth, calculationYear, config],
   );
 
-  const absencesReviewBlocked = isImportingAbsences || isPreviewOpen || isAbsenceSaving;
+  const absencesReviewBlocked = isImportingAbsences || isPreviewOpen || isAbsenceSaving || pendingAbsenceMotives.length > 0;
+  useEffect(() => {
+    setEditorDirty(absenceImportEditorId, absencesReviewBlocked, { recoverableOnNavigation: false });
+    return () => unregisterDirtyEditor(absenceImportEditorId);
+  }, [absenceImportEditorId, absencesReviewBlocked]);
   const manutencionesReviewBlocked = isImportingManutenciones || manutencionPreviewRows.length > 0;
   const handleWorkflowReviewChange = useCallback(
     async (kind: TicketReviewKind, checked: boolean) => {
@@ -675,12 +685,14 @@ export function TicketRestaurantePage({
     setManutencionImportMessage('Borrador descartado. No se han modificado los registros guardados.');
   };
 
-  const handleImportFile = async (file: File | null) => {
-    if (!file) {
+  const handleImportFile = async (file: File | null, rules = useTicketRestauranteStore.getState().config.absenceTypeRules ?? []) => {
+    if (!file || isImportingAbsences) {
       return;
     }
 
     setIsImportingAbsences(true);
+    pendingAbsenceFile.current = null;
+    setPendingAbsenceMotives([]);
     setAbsenceImportFileName(file.name);
     setImportMessage(`Procesando ${file.name}...`);
 
@@ -703,18 +715,25 @@ export function TicketRestaurantePage({
       const activePersonRows = rows.filter((row) =>
         activeTicketEmployeeNumbers.has(normalizeTicketEmployeeNumber(row.empleado)),
       );
-      const absenceRuleMap = new Map(
-        (config.absenceTypeRules ?? []).map((rule) => [rule.motivo.trim().toUpperCase(), rule.descuentaTicket]),
-      );
-      const rowsWithTypeRules = activePersonRows.map((row) => {
-        const configured = absenceRuleMap.get(row.motivo.trim().toUpperCase());
-        return typeof configured === 'boolean' ? { ...row, afectaTicket: configured } : row;
-      });
+      const pending = getUnconfiguredAbsenceMotives(activePersonRows, rules);
+      if (pending.length > 0) {
+        pendingAbsenceFile.current = file;
+        setPendingAbsenceMotives(pending);
+        setPreviewRows([]);
+        setEditingAbsenceId(null);
+        setIsPreviewOpen(false);
+        setImportMessage('Configura los nuevos motivos antes de continuar la importación.');
+        setActiveSubview('tiposAusencia');
+        return;
+      }
+      const rowsWithTypeRules = applyAbsenceTypeRules(activePersonRows, rules);
       const rowsWithCalendarImpact = applyCalendarTicketImpactToPreviewRows(rowsWithTypeRules);
+      // Una reimportación exacta no cambia decisiones individuales ya guardadas.
+      const rowsPreservingDecisions = preserveExistingAbsenceDecisions(rowsWithCalendarImpact, useTicketRestauranteStore.getState().absences);
       // Conservamos también las ausencias que no afectan a ticket. Son parte
       // del histórico y, sobre todo, deben poder guardarse como "No" sin
       // desaparecer de la importación.
-      const rowsWithTicketRight = rowsWithCalendarImpact;
+      const rowsWithTicketRight = rowsPreservingDecisions;
       const ignoredWithoutActiveRight = rows.length - activePersonRows.length;
       const ignoredWithoutTicketDay = rowsWithCalendarImpact.length - rowsWithTicketRight.length;
       const rowsWithErrors = rowsWithTicketRight.filter((row) => row.errors.length > 0).length;
@@ -774,6 +793,14 @@ export function TicketRestaurantePage({
     }
   };
 
+  const requestAbsenceImport = () => {
+    if (pendingAbsenceMotives.length > 0) {
+      setActiveSubview('tiposAusencia');
+    } else if (!absencesReviewBlocked) {
+      setIsAbsenceImportHelpOpen(true);
+    }
+  };
+
   const handlePeopleImportFile = async (file: File | null) => {
     if (!file) return;
 
@@ -821,7 +848,15 @@ export function TicketRestaurantePage({
     value: string | boolean,
   ) => {
     setPreviewRows((rows) =>
-      rows.map((row) => (row.id === rowId ? { ...row, [field]: value, errors: [] } : row)),
+      rows.map((row) => {
+        if (row.id !== rowId) return row;
+        const next = { ...row, [field]: value, errors: [] };
+        if (field === 'motivo' && typeof value === 'string' && normalizeAbsenceMotive(row.motivo) !== normalizeAbsenceMotive(value)) {
+          const rule = (config.absenceTypeRules ?? []).find((item) => normalizeAbsenceMotive(item.motivo) === normalizeAbsenceMotive(value));
+          if (rule) return { ...next, afectaTicket: rule.descuentaTicket };
+        }
+        return next;
+      }),
     );
   };
 
@@ -1295,6 +1330,13 @@ export function TicketRestaurantePage({
         onOpenRules={() => setIsRulesModalOpen(true)}
       />
 
+      {pendingAbsenceMotives.length > 0 && activeSubview !== 'tiposAusencia' && (
+        <section aria-label="Importación de ausencias pendiente" className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-amber-400/40 bg-metro-panel p-3">
+          <p className="text-sm text-metro-text">Importación pendiente: {absenceImportFileName}. Clasifica los motivos nuevos antes de confirmar la revisión.</p>
+          <ActionButton variant="secondary" onClick={() => setActiveSubview('tiposAusencia')}>Continuar importación</ActionButton>
+        </section>
+      )}
+
       {(activeSubview === 'ausencias' || activeSubview === 'manutenciones' || activeSubview === 'deudaManual') && (
         <TicketMonthlyInputReview
           kind={activeSubview === 'ausencias' ? 'absencesReviewed' : activeSubview === 'manutenciones' ? 'manutencionesReviewed' : 'manualDebtsReviewed'}
@@ -1346,7 +1388,7 @@ export function TicketRestaurantePage({
           month={calculationMonth}
           onImportAbsences={() => {
             openWorkflowAbsences();
-            setIsAbsenceImportHelpOpen(true);
+            requestAbsenceImport();
           }}
           onImportManutenciones={() => {
             openWorkflowManutenciones();
@@ -1569,7 +1611,8 @@ export function TicketRestaurantePage({
           onExportModel={() =>
             exportCsv('modelo-ausencias-ticket-restaurante.csv', ABSENCE_MODEL_HEADERS, [])
           }
-          onImport={() => setIsAbsenceImportHelpOpen(true)}
+          onImport={requestAbsenceImport}
+          onOpenRules={() => setActiveSubview('tiposAusencia')}
           onMonthChange={absenceList.setMonth}
           onNextMonth={() => absenceList.moveMonth(1)}
           onPreviousMonth={() => absenceList.moveMonth(-1)}
@@ -1581,18 +1624,16 @@ export function TicketRestaurantePage({
         <TicketRestauranteAbsenceTypesPanel
           absences={absences}
           config={config}
-          onSave={async (rules) => {
-            const ruleMap = new Map(rules.map((rule) => [rule.motivo.trim().toUpperCase(), rule.descuentaTicket]));
-            const nextAbsences = absences.map((absence) => {
-              if (absence.deletedAt) return absence;
-              const configured = ruleMap.get(absence.motivo.trim().toUpperCase());
-              return typeof configured === 'boolean' ? { ...absence, afectaTicket: configured } : absence;
-            });
-            const absenceResult = await saveAbsences(nextAbsences);
-            if (!absenceResult.ok) {
-              toast.error(absenceResult.message ?? 'No se han podido actualizar las ausencias existentes.');
-              return;
-            }
+          pendingMotives={pendingAbsenceMotives}
+          onCancelImport={() => {
+            pendingAbsenceFile.current = null;
+            setPendingAbsenceMotives([]);
+            setImportMessage('Importación cancelada.');
+            setActiveSubview('ausencias');
+          }}
+          onSave={async (rules: TicketAbsenceTypeRule[]) => {
+            // Solo se persiste la configuración. Las decisiones individuales
+            // y las ausencias históricas no se reescriben.
             const configResult = await updateConfig({
               ...useTicketRestauranteStore.getState().config,
               absenceTypeRules: rules,
@@ -1601,7 +1642,12 @@ export function TicketRestaurantePage({
               toast.error(configResult.message ?? 'No se han podido guardar las reglas de ausencia.');
               return;
             }
-            toast.success('Reglas de ausencia guardadas y aplicadas.');
+            toast.success('Reglas de ausencia guardadas.');
+            const file = pendingAbsenceFile.current;
+            if (file && getUnconfiguredAbsenceMotives(pendingAbsenceMotives.map((motivo) => ({ motivo })), rules).length === 0) {
+              setActiveSubview('ausencias');
+              await handleImportFile(file, rules);
+            }
           }}
         />
       ) : activeSubview === 'manutenciones' ? (
@@ -1670,7 +1716,7 @@ export function TicketRestaurantePage({
           onClose={() => setIsAbsenceImportHelpOpen(false)}
           onSelectFile={() => {
             setIsAbsenceImportHelpOpen(false);
-            fileInputRef.current?.click();
+            if (!absencesReviewBlocked) fileInputRef.current?.click();
           }}
         />
       ) : null}

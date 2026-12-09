@@ -10,7 +10,7 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
     items: [
       'Gestión mensual abre el resumen del pedido, con los pasos de preparación, revisión de ausencias, manutenciones y deudas, y el acceso al pedido mensual. Cada listado permite marcar la revisión del pedido y pasar al siguiente paso sin volver al resumen. Si consultas otro mes, vuelve al periodo de revisión para marcarlo. Los borradores de importación deben resolverse antes de marcar la revisión.',
       'Consultas e histórico reúne Cotización y Balance anual. Cotización conserva su periodo independiente; consultar un periodo no modifica el pedido.',
-      'Configuración reúne Personas (incluida la importación), Calendarios, Tipos de ausencia, Precio del ticket y Reglas de cálculo.',
+      'Configuración reúne Personas (incluida la importación), Calendarios, Reglas de ausencias, Precio del ticket y Reglas de cálculo.',
     ],
   },
   {
@@ -25,7 +25,7 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
       {
         title: 'Cargar ausencias',
         action: 'Importa el fichero de Zerkos → Supervisión → Justif. Ausencias de Día y revisa los registros importados.',
-        check: 'El motivo se contrasta con Tipos ausencia para decidir si descuenta. Duplicados y solapes se controlan antes del cálculo.',
+        check: 'El motivo se contrasta con Reglas de ausencias. Si falta un criterio, clasifícalo antes de continuar. Duplicados y solapes se controlan antes del cálculo.',
         result: 'Las ausencias quedan registradas aunque su tipo no descuente tickets.',
       },
       {
@@ -61,12 +61,12 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
     ],
   },
   {
-    title: 'Tipos de ausencia: la regla que manda',
+    title: 'Reglas de ausencias y decisiones individuales',
     items: [
-      'Tipos ausencia define si cada motivo importado descuenta o no Ticket Restaurante. La regla se aplica también al recalcular ausencias históricas.',
+      'Reglas de ausencias define si cada motivo descuenta Ticket Restaurante en nuevas importaciones. Guardar reglas no modifica ausencias ya registradas.',
       'TEX está configurada como motivo que no descuenta. Una TEX puede permanecer visible en el histórico sin reducir tickets ni generar deuda.',
-      'Los nuevos códigos detectados en las importaciones se incorporan al listado para poder configurar su comportamiento.',
-      'La edición individual de una ausencia sigue disponible para revisar casos concretos, pero el maestro de tipos mantiene el criterio general del motivo.',
+      'Los nuevos códigos detectados requieren una decisión antes de continuar la importación. Puedes añadir códigos anticipadamente.',
+      'La edición individual sigue disponible para excepciones. Las reimportaciones exactas conservan el valor ya registrado, que puedes revisar en la vista previa.',
     ],
   },
   {
