@@ -382,8 +382,8 @@ export function TicketRestaurantePage({
     [calculationMonth, calculationYear, manutenciones],
   );
   const workflowActivePeople = useMemo(
-    () => visiblePeople.filter((person) => person.activo).length,
-    [visiblePeople],
+    () => calculationPeople.filter((person) => person.activo).length,
+    [calculationPeople],
   );
   const workflowReview = useMemo(
     () => getTicketMonthlyWorkflowReview(config, calculationYear, calculationMonth),

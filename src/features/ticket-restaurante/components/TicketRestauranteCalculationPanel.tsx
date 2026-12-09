@@ -2,6 +2,10 @@ import { sameTicketEmployee } from '../domain/ticketPeople';
 import { AlertTriangle, Ban, Calculator, CheckCircle2, Pencil, Plus, RotateCcw, Search, Trash2 } from 'lucide-react';
 import { useMemo, useState } from 'react';
 import { ActionButton } from '../../../components/ui/ActionButton';
+import { SearchField } from '../../../components/ui/SearchField';
+import { FilterSelect } from '../../../components/ui/FilterSelect';
+import { Toolbar } from '../../../components/ui/Toolbar';
+import { filterTicketOrderReviewRows, ticketOrderReviewReasons, type TicketOrderReviewFilter } from './ticketOrderReview';
 import { useToast } from '../../../components/ui/useToast';
 import type { TicketConfigUpdate } from '../store/useTicketRestauranteWriteActions';
 import { useAppDialog } from '../../../hooks/useAppDialog';
@@ -118,6 +122,8 @@ export function CalculationPanel({
   onYearChange: (value: string) => void;
   year: number;
 }) {
+  const [reviewFilter, setReviewFilter] = useState<TicketOrderReviewFilter>('exceptions');
+  const [reviewSearch, setReviewSearch] = useState('');
   const [selectedDetailRow, setSelectedDetailRow] = useState<TicketPersonCalculation | null>(null);
   const [exclusionRow, setExclusionRow] = useState<TicketPersonCalculation | null>(null);
   const [exclusionReason, setExclusionReason] = useState('Baja');
@@ -172,6 +178,21 @@ export function CalculationPanel({
       activeEmployees.has(normalizeEmployee(row.empleado)),
     );
   }, [absences, calculation.rows, mode]);
+  const suggestedEmployees = useMemo(
+    () => new Set(activeSickLeaveSuggestions.map((row) => row.empleado)),
+    [activeSickLeaveSuggestions],
+  );
+  const ordinaryRows = useMemo(() => calculation.rows.filter((row) => !row.manualEntry), [calculation.rows]);
+  const exceptionRows = useMemo(
+    () => filterTicketOrderReviewRows(ordinaryRows, suggestedEmployees, 'exceptions'),
+    [ordinaryRows, suggestedEmployees],
+  );
+  const visibleRows = useMemo(
+    () => mode === 'monthly'
+      ? filterTicketOrderReviewRows(ordinaryRows, suggestedEmployees, reviewFilter, reviewSearch)
+      : calculation.rows,
+    [mode, ordinaryRows, suggestedEmployees, reviewFilter, reviewSearch, calculation.rows],
+  );
   const orderMonthKey = `${year}-${String(month).padStart(2, '0')}`;
   const registeredOrder = config.monthlyOrders?.[orderMonthKey];
   const removeOrderMovement = async (movement: TicketOrderMovement) => {
@@ -231,7 +252,19 @@ export function CalculationPanel({
         id: 'nombreApellidos',
         header: 'Nombre y apellidos',
         accessor: (row) => row.nombreApellidos,
-        render: (row) => row.nombreApellidos,
+        render: (row) => {
+          const reasons = mode === 'monthly' ? ticketOrderReviewReasons(row, suggestedEmployees.has(row.empleado)) : [];
+          return (
+            <div className="min-w-0">
+              <span>{row.nombreApellidos}</span>
+              {reasons.length > 0 && (
+                <span className="block truncate text-[11px] font-normal text-metro-muted" title={reasons.join(' · ')}>
+                  {reasons.join(' · ')}
+                </span>
+              )}
+            </div>
+          );
+        },
         width: 230,
         minWidth: 170,
         maxWidth: 420,
@@ -439,7 +472,7 @@ export function CalculationPanel({
     );
 
     return baseColumns;
-  }, [alert, config, effectiveTicketPrice, mode, month, onUpdateConfig, year]);
+  }, [alert, config, effectiveTicketPrice, mode, month, onUpdateConfig, suggestedEmployees, year]);
 
   return (
     <div className="rounded-2xl border border-metro-border bg-metro-panel p-3 shadow-card">
@@ -451,7 +484,7 @@ export function CalculationPanel({
           </h3>
           <p className="text-xs text-metro-muted">
             {mode === 'monthly'
-              ? 'Calcula los tickets a pedir con lógica antigua: deuda de ausencias anteriores aplicada a mes vencido.'
+              ? 'Revisa incidencias y el cálculo del pedido. El Excel y el registro incluyen todo el mes, no solo las filas visibles.'
               : 'Calcula días con derecho del mes menos ausencias del propio mes, sin arrastre de deuda.'}
           </p>
         </div>
@@ -489,6 +522,81 @@ export function CalculationPanel({
           <ExportPrintButtons payload={exportPayload} />
         </div>
       </div>
+      {mode === 'monthly' && activeSickLeaveSuggestions.length > 0 && onUpdateConfig ? (
+        <div className="mb-3 rounded-xl border border-amber-500/40 bg-metro-panel/80 px-3 py-2.5 text-sm text-metro-text shadow-sm">
+          <div className="mb-2 flex items-center gap-2 font-bold text-amber-300">
+            <AlertTriangle className="h-4 w-4" />
+            Posibles exclusiones: baja ENF/ACC activa a fecha de cálculo
+          </div>
+          <div className="flex flex-wrap gap-2">
+            {activeSickLeaveSuggestions.map((row) => (
+              <button
+                className="rounded-lg border border-amber-500/45 bg-metro-surface px-3 py-1.5 text-xs font-bold text-metro-text transition hover:border-amber-400 hover:bg-amber-500/10"
+                key={row.empleado}
+                onClick={() => {
+                  setExclusionReason('Baja ENF/ACC activa');
+                  setDeliveredTickets(0);
+                  setExclusionRow(row);
+                }}
+                type="button"
+              >
+                {row.empleado} · {row.nombreApellidos} · Revisar exclusión
+              </button>
+            ))}
+          </div>
+          <p className="mt-2 text-xs text-metro-muted">La sugerencia no excluye automáticamente a nadie. Confirma cada caso y, si ya se cargaron tickets durante la baja, indica cuántos para recuperarlos como deuda real.</p>
+        </div>
+      ) : null}
+      {mode === 'monthly' && (
+        <section aria-label="Revisión del cálculo mensual" className="mb-3 space-y-2 rounded-xl border border-metro-border bg-metro-surface/55 p-3">
+          <div className="flex flex-wrap items-center justify-between gap-2">
+            <h3 className="text-sm font-bold text-metro-text">Revisión de incidencias</h3>
+            <p className="text-xs font-semibold text-metro-text">Total del mes: {calculation.totals.ticketsFinales} tickets · {formatCurrency(calculation.totals.importe)}</p>
+          </div>
+          <Toolbar filters={
+            <>
+              <FilterSelect aria-label="Filtrar cálculo mensual" value={reviewFilter}
+                onChange={(event) => setReviewFilter(event.target.value as TicketOrderReviewFilter)}
+                wrapperClassName="w-56"
+                options={[
+                  { value: 'exceptions', label: `Incidencias (${exceptionRows.length})` },
+                  { value: 'all', label: `Todas las personas (${ordinaryRows.length})` },
+                  { value: 'suggestions', label: 'Sugerencias ENF/ACC' },
+                  { value: 'debt', label: 'Deuda pendiente' },
+                  { value: 'zero', label: 'Pedido a cero' },
+                  { value: 'overrides', label: 'Exclusiones y ajustes' },
+                  { value: 'missingDni', label: 'Falta DNI' },
+                  { value: 'discounts', label: 'Con descuentos o deuda' },
+                ]} />
+              <SearchField aria-label="Buscar persona en el cálculo" placeholder="Nº empleado o nombre" value={reviewSearch}
+                onChange={(event) => setReviewSearch(event.target.value)} onClear={() => setReviewSearch('')} />
+            </>
+          } actions={<ActionButton variant="secondary" onClick={() => { setReviewFilter('all'); setReviewSearch(''); }}>Ver todas</ActionButton>} />
+          <p aria-live="polite" className="text-xs text-metro-muted">
+            Mostrando {visibleRows.length} de {ordinaryRows.length} personas ordinarias · {exceptionRows.length} con incidencias o excepciones registradas.
+            Los filtros no afectan al pedido, la exportación ni el total mensual. Las personas manuales se revisan en su tabla específica.
+          </p>
+        </section>
+      )}
+      <DataTable
+        ariaLabel={
+          mode === 'monthly'
+            ? 'Cómputo mensual Ticket Restaurante'
+            : 'Cómputo cotización Ticket Restaurante'
+        }
+        columnOrder={preferences.columnOrder}
+        columnWidths={preferences.columnWidths}
+        onResetColumnWidths={resetColumnWidths}
+        columns={calculationColumns}
+        emptyMessage={mode === 'monthly' && ordinaryRows.length > 0 ? 'No hay personas que coincidan con este filtro. Puedes ver todas.' : 'No hay personas activas para calcular.'}
+        getRowId={(row) => row.empleado}
+        maxHeightClassName="max-h-[460px]"
+        onColumnOrderChange={setColumnOrder}
+        onColumnWidthChange={setColumnWidth}
+        onSortChange={setSort}
+        rows={visibleRows}
+        sort={preferences.sort}
+      />
       {mode === 'monthly' && onUpdateConfig ? (
         <section className="mb-3 rounded-xl border border-metro-border bg-metro-surface/55 p-3">
           <div className="flex flex-wrap items-center justify-between gap-3">
@@ -500,19 +608,28 @@ export function CalculationPanel({
               <p className="mt-1 text-xs text-metro-muted">
                 {registeredOrder
                   ? `${registeredOrder.totalTickets} tickets en el pedido inicial · ${monthMovements.length} movimiento(s) posterior(es) · total real ${actuallyOrderedTickets} · ${actuallyOrderedAmount.toLocaleString('es-ES', { style: 'currency', currency: 'EUR' })}`
-                  : 'Cuando envíes el pedido, registra aquí la fotografía exacta de lo solicitado. Los cambios posteriores se anotan como movimientos.'}
+                  : 'Primero genera A cargar y envía el pedido al proveedor. Solo después registra la fotografía de lo solicitado. Los cambios posteriores se anotan como movimientos.'}
               </p>
             </div>
             <div className="flex flex-wrap gap-2">
               {!registeredOrder ? (
-                <ActionButton disabled={savingOrder || calculation.rows.length === 0} iconOnly={false} onClick={() => {
+                <ActionButton disabled={savingOrder || calculation.rows.length === 0} iconOnly={false} onClick={async () => {
+                  if (savingOrder) return;
                   setSavingOrder(true);
-                  const rows = calculation.rows.map((row) => ({ empleado: row.empleado, nombreApellidos: row.nombreApellidos, tickets: row.ticketsFinales, unitPrice: effectiveTicketPrice, amount: Math.round(row.ticketsFinales * effectiveTicketPrice * 100) / 100 }));
-                  const order = { year, month, orderedAt: new Date().toISOString(), rows, totalTickets: rows.reduce((sum, row) => sum + row.tickets, 0), totalAmount: calculation.totals.importe };
-                  void onUpdateConfig({ ...config, monthlyOrders: { ...(config.monthlyOrders ?? {}), [orderMonthKey]: order } }).then((result) => {
+                  try {
+                    const rows = calculation.rows.map((row) => ({ empleado: row.empleado, nombreApellidos: row.nombreApellidos, tickets: row.ticketsFinales, unitPrice: effectiveTicketPrice, amount: Math.round(row.ticketsFinales * effectiveTicketPrice * 100) / 100 }));
+                    const totalTickets = rows.reduce((sum, row) => sum + row.tickets, 0);
+                    const confirmed = await confirm(
+                      `¿Has enviado realmente el pedido de ${orderMonthKey}? Se registrarán ${totalTickets} tickets por ${formatCurrency(calculation.totals.importe)} de todo el cálculo mensual, incluidas las personas no visibles por el filtro. Esta acción no envía ningún pedido al proveedor.`,
+                      { title: 'Confirmar pedido realizado', confirmLabel: 'Registrar pedido', cancelLabel: 'Cancelar' },
+                    );
+                    if (!confirmed) return;
+                    const order = { year, month, orderedAt: new Date().toISOString(), rows, totalTickets, totalAmount: calculation.totals.importe };
+                    const result = await onUpdateConfig({ ...config, monthlyOrders: { ...(config.monthlyOrders ?? {}), [orderMonthKey]: order } });
+                    if (!result.ok) await alert(result.message ?? 'No se ha podido registrar el pedido.', { type: 'error' });
+                  } finally {
                     setSavingOrder(false);
-                    if (!result.ok) void alert(result.message ?? 'No se ha podido registrar el pedido.', { type: 'error' });
-                  });
+                  }
                 }} variant="save">Registrar pedido realizado</ActionButton>
               ) : (
                 <>
@@ -561,50 +678,6 @@ export function CalculationPanel({
           ) : null}
         </section>
       ) : null}
-      {mode === 'monthly' && activeSickLeaveSuggestions.length > 0 && onUpdateConfig ? (
-        <div className="mb-3 rounded-xl border border-amber-500/40 bg-metro-panel/80 px-3 py-2.5 text-sm text-metro-text shadow-sm">
-          <div className="mb-2 flex items-center gap-2 font-bold text-amber-300">
-            <AlertTriangle className="h-4 w-4" />
-            Posibles exclusiones: baja ENF/ACC activa a fecha de cálculo
-          </div>
-          <div className="flex flex-wrap gap-2">
-            {activeSickLeaveSuggestions.map((row) => (
-              <button
-                className="rounded-lg border border-amber-500/45 bg-metro-surface px-3 py-1.5 text-xs font-bold text-metro-text transition hover:border-amber-400 hover:bg-amber-500/10"
-                key={row.empleado}
-                onClick={() => {
-                  setExclusionReason('Baja ENF/ACC activa');
-                  setDeliveredTickets(0);
-                  setExclusionRow(row);
-                }}
-                type="button"
-              >
-                {row.empleado} · {row.nombreApellidos} · Revisar exclusión
-              </button>
-            ))}
-          </div>
-          <p className="mt-2 text-xs text-metro-muted">La sugerencia no excluye automáticamente a nadie. Confirma cada caso y, si ya se cargaron tickets durante la baja, indica cuántos para recuperarlos como deuda real.</p>
-        </div>
-      ) : null}
-      <DataTable
-        ariaLabel={
-          mode === 'monthly'
-            ? 'Cómputo mensual Ticket Restaurante'
-            : 'Cómputo cotización Ticket Restaurante'
-        }
-        columnOrder={preferences.columnOrder}
-        columnWidths={preferences.columnWidths}
-        onResetColumnWidths={resetColumnWidths}
-        columns={calculationColumns}
-        emptyMessage="No hay personas activas para calcular."
-        getRowId={(row) => row.empleado}
-        maxHeightClassName="max-h-[460px]"
-        onColumnOrderChange={setColumnOrder}
-        onColumnWidthChange={setColumnWidth}
-        onSortChange={setSort}
-        rows={mode === 'monthly' ? calculation.rows.filter((row) => !row.manualEntry) : calculation.rows}
-        sort={preferences.sort}
-      />
       {exclusionRow && onUpdateConfig ? (
         <ModalShell labelledBy="ticket-order-exclusion-title" maxWidthClassName="max-w-lg" onClose={() => setExclusionRow(null)}>
           <ModalHeader>

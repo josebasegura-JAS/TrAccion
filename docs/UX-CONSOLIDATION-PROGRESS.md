@@ -22,8 +22,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 06 | Patrones de pantalla y componentes | integrada | [#639](https://github.com/josebasegura-JAS/TrAccion/pull/639) | `3534efc0773ac2711de00410ee29ab5979a02ab5` |
 | 07 | Feedback y estados | integrada | [#640](https://github.com/josebasegura-JAS/TrAccion/pull/640) | `6ade562e4478bc6518cc9cf8dfdb883082e77233` |
 | 08 | Ticket Restaurante · reorganización principal | integrada | [#641](https://github.com/josebasegura-JAS/TrAccion/pull/641) | `166d94d7dfeda07e77869f00088b1311304923f3` |
-| 09 | Ticket Restaurante · integración de entradas | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/09-ticket-entradas) | — |
-| 10 | Ticket Restaurante · gestión por excepciones y pedido | pendiente | — | — |
+| 09 | Ticket Restaurante · integración de entradas | integrada | [#642](https://github.com/josebasegura-JAS/TrAccion/pull/642) | `ec7343302cb9dd7e8de81b9b71b59c036d80dbf2` |
+| 10 | Ticket Restaurante · gestión por excepciones y pedido | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/10-ticket-excepciones) | — |
 | 11 | Lotería | pendiente | — | — |
 | 12 | Teletrabajo | pendiente | — | — |
 | 13 | Comité, Paritaria, Actas y Coordinación | pendiente | — | — |
@@ -105,3 +105,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Los accesos de navegación mensual usan el contexto del pedido. Se mantiene la consulta independiente de otros meses y la cotización. El borrador pendiente de manutenciones conserva su periodo al entrar y puede descartarse mediante confirmación, sin tocar registros guardados.
 - Las marcas siguen siendo decisiones explícitas, no consecuencias de importar o de no tener registros. Se bloquea marcar como revisada una entrada con importación o borrador pendiente, y se evita repetir una escritura de revisión mientras está guardando. La importación de ausencias conserva la ayuda de origen del fichero.
 - Se añaden casos unitarios y se amplía la regresión Electron de periodos para verificar retorno y revisión en SQLite ficticia. No se modifican cálculos, formatos, motor SQLite ni reglas de persistencia. Revisión estática realizada; pendientes GitHub Actions y verificación visual en Windows. Siguiente: UX 10.
+- PR #642 integrada tras adaptar la prueba Electron al guardado asíncrono y verificar la marca al volver al listado. [Validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/47339263726).
+
+## 10 · Ticket Restaurante: gestión por excepciones y pedido
+
+- El cálculo mensual comienza por incidencias (sugerencias ENF/ACC, calendario ausente, deuda pendiente, pedido cero no excluido, ajustes, exclusiones y DNI necesario para exportar). Hay filtros específicos, búsqueda y acceso a toda la población ordinaria. Las personas manuales conservan su panel. Se muestra siempre el alcance visible y los totales completos del mes.
+- Los filtros son exclusivamente de presentación: no se aplican al cálculo, al Excel A cargar, a las exportaciones completas ni a la fotografía registrada. Cotización conserva su tabla. Se distingue exportar, enviar externamente, registrar y gestionar movimientos. Se pide confirmar el registro del pedido realizado con su periodo y totales; no se exige cerrar revisiones ni se automatizan decisiones de negocio.
+- El contador de personas activas del resumen usa la población del mes calculado. El acceso a registrar movimientos se muestra en portada solo si hay pedido registrado.
+- Se añaden pruebas de filtrado y confirmación de pedido sin reducir la población registrada. Revisión estática; pendientes GitHub Actions. Por decisión del usuario, la prueba manual integral del EXE y el afinado visual se reservan para después de completar las 18 actuaciones. Siguiente: Lotería (11).

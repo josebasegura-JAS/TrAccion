@@ -36,13 +36,13 @@ export const TICKET_RESTAURANTE_HELP_SECTIONS: ModuleHelpSection[] = [
       },
       {
         title: 'Revisar el pedido',
-        action: 'En Cómputo mensual revisa persona a persona. Si existe una excepción, usa Ajustar pedido o Excluir del pedido.',
+        action: 'En Cómputo mensual comienza por Incidencias, o filtra por baja ENF/ACC, deuda pendiente, pedido a cero, ajustes, exclusiones o falta de DNI. Puedes buscar una persona o ver todas. Si existe una excepción, usa Ajustar pedido o Excluir del pedido.',
         check: 'El ajuste cambia el pedido efectivo pero no crea ni elimina deuda. La exclusión mensual deja el pedido a cero y conserva la deuda previa.',
         result: 'Obtienes el pedido que realmente quieres enviar al proveedor.',
       },
       {
         title: 'Registrar pedido',
-        action: 'Cuando hayas enviado el pedido, pulsa Registrar pedido realizado.',
+        action: 'Genera A cargar y envía el pedido al proveedor. Después pulsa Registrar pedido realizado y confirma el total. Los filtros de revisión no afectan a las filas exportadas ni al registro del pedido.',
         check: 'Se guarda una fotografía del pedido: tickets, precio e importe por persona. Cambios posteriores en el cálculo no reescriben esa fotografía.',
         result: 'Queda constancia de lo que realmente se solicitó, separado del cálculo actual.',
       },

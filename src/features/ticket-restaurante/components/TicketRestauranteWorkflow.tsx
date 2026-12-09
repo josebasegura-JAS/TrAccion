@@ -305,7 +305,7 @@ export function TicketRestauranteWorkflow({
           </div>
           <div className="grid gap-2 sm:grid-cols-2 xl:w-52 xl:grid-cols-1">
             <button type="button" onClick={() => setShowOrderDetail(true)} className="flex items-center justify-center gap-2 rounded-lg bg-metro-red px-3 py-2 text-xs font-extrabold text-white hover:bg-metro-dark"><Eye size={16}/> Ver pedido mensual</button>
-<button type="button" onClick={onOpenMonthlyCalculation} className="flex items-center justify-center gap-2 rounded-lg border border-metro-border px-3 py-2 text-xs font-bold text-metro-text hover:border-metro-red"><Calculator size={16}/> Revisar cálculo</button><button type="button" onClick={onOpenMonthlyCalculation} className="flex items-center justify-center gap-2 rounded-lg border border-metro-border px-3 py-2 text-xs font-bold text-metro-text hover:border-metro-red"><Plus size={16}/> Registrar movimiento</button>
+<button type="button" onClick={onOpenMonthlyCalculation} className="flex items-center justify-center gap-2 rounded-lg border border-metro-border px-3 py-2 text-xs font-bold text-metro-text hover:border-metro-red"><Calculator size={16}/> Revisar cálculo</button>{orderRegistered && <button type="button" onClick={onOpenMonthlyCalculation} className="flex items-center justify-center gap-2 rounded-lg border border-metro-border px-3 py-2 text-xs font-bold text-metro-text hover:border-metro-red"><Plus size={16}/> Registrar movimiento</button>}
           </div>
         </div>
 
