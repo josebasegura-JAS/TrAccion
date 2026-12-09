@@ -4,6 +4,7 @@ import {
   ChevronDown,
   ChevronRight,
   ClipboardList,
+  FileText,
   GripVertical,
   Pencil,
   RefreshCw,
@@ -16,6 +17,7 @@ import type { Task } from '../../features/tareas/domain/task';
 import { useCommitteeSessionStore } from '../../features/comite/store/useCommitteeSessionStore';
 import { useParitariaSessionStore } from '../../features/paritaria/store/useParitariaSessionStore';
 import { withSharedModuleLocks } from '../../services/sharedModuleLock';
+import { navigateInApp } from '../../services/appNavigationBus';
 import { useSharedRecordLock } from '../../services/useSharedRecordLock';
 import { ActionButton } from '../../components/ui/ActionButton';
 import { CountBadge } from '../../components/ui/CountBadge';
@@ -476,6 +478,7 @@ export function SessionCard({
 
 export function HistoricSessionCard({
   config,
+  highlighted = false,
   onEdit,
   onRemove,
   onReopen,
@@ -485,6 +488,7 @@ export function HistoricSessionCard({
   tasksById,
 }: {
   config: SessionModuleConfig;
+  highlighted?: boolean;
   onEdit?: (session: ManagedSession) => void;
   onRemove: (session: ManagedSession) => void | Promise<void>;
   onReopen: (session: ManagedSession) => void | Promise<void>;
@@ -509,13 +513,14 @@ export function HistoricSessionCard({
       : undefined;
 
   return (
-    <article className="rounded-2xl border border-metro-border/80 bg-metro-panel/65 p-4 shadow-[0_12px_26px_rgba(2,8,23,0.16)]">
+    <article className={`rounded-2xl border bg-metro-panel/65 p-4 shadow-[0_12px_26px_rgba(2,8,23,0.16)] ${highlighted ? 'border-metro-red/80' : 'border-metro-border/80'}`}>
       <div className="flex flex-col gap-2 lg:flex-row lg:items-start lg:justify-between">
         <div className="min-w-0 flex-1">
           <h3 className="flex items-center gap-2 text-base font-bold text-metro-text">
             <CheckCircle2 size={17} className="text-metro-red" /> {session.title}
           </h3>
           <p className="mt-1 text-xs text-metro-muted">
+            {highlighted && <span className="mr-2 font-semibold text-metro-text">Sesión de origen ·</span>}
             {managedSessionLabel(session)} · Cerrada:{' '}
             {session.closedAt ? new Date(session.closedAt).toLocaleString('es-ES') : '—'}
           </p>
@@ -528,6 +533,12 @@ export function HistoricSessionCard({
         </div>
         <div className="flex shrink-0 flex-wrap gap-2">
           <ExportPrintButtons htmlBuilder={sessionPrintBuilder} payload={sessionExportPayload} size="sm" />
+          {(config.moduleId === 'comite' || config.moduleId === 'paritaria') && (
+            <ActionButton icon={FileText} iconOnly={false} size="sm" variant="secondary" onClick={() => navigateInApp({
+              view: 'actas', sourceSessionId: session.id,
+              returnTo: { view: config.moduleId === 'paritaria' ? 'paritaria' : 'comite', recordId: session.id },
+            })}>Consultar actas vinculadas</ActionButton>
+          )}
           {onEdit && (
             <button
               className="inline-flex items-center gap-1.5 rounded-lg border border-metro-border px-3 py-1.5 text-xs font-semibold text-metro-muted hover:border-metro-red hover:text-metro-text"
