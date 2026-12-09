@@ -300,10 +300,11 @@ export function App() {
     <AppShellErrorBoundary>
       <TooltipLayer /><AppUpdateChecker />
       <div className="app-shell">
+        <a href="#traccion-main-content" className="sr-only focus:not-sr-only focus:fixed focus:left-20 focus:top-2 focus:z-[100] focus:rounded-lg focus:bg-metro-panel focus:px-4 focus:py-2 focus:text-metro-text">Ir al contenido principal</a>
         <Sidebar activeView={activeView} onViewChange={(view) => { void changeActiveView(view); }} />
         <div className="app-shell__main">
           <Header activeView={activeView} onViewChange={handleDashboardOpenRecord} />
-          <main className={`app-shell__content ${activeView === 'dashboard' ? 'app-shell__content--dashboard' : ''}`}>
+          <main id="traccion-main-content" tabIndex={-1} className={`app-shell__content ${activeView === 'dashboard' ? 'app-shell__content--dashboard' : ''}`}>
             <div className={`app-module-stage ${activeView === 'dashboard' ? 'app-module-stage--dashboard' : ''}`}>
               <SqliteBusyRestartBanner />
               <SqliteReadOnlyBanner onGoToAjustes={() => void changeActiveView('ajustes')} />
