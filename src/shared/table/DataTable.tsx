@@ -230,6 +230,8 @@ export function DataTable<Row, ColumnId extends string>({
     previousUserSelect: string;
   } | null>(null);
 
+  const headerRefs = useRef(new Map<ColumnId, HTMLTableCellElement>());
+  const pendingColumnFocus = useRef<ColumnId | null>(null);
   const [draggedColumnId, setDraggedColumnId] = useState<ColumnId | null>(null);
   const [dragOverColumnId, setDragOverColumnId] = useState<ColumnId | null>(null);
 
@@ -237,6 +239,14 @@ export function DataTable<Row, ColumnId extends string>({
     () => applyColumnOrder(columns, columnOrder),
     [columns, columnOrder],
   );
+
+  useEffect(() => {
+    const id = pendingColumnFocus.current;
+    if (id !== null) {
+      pendingColumnFocus.current = null;
+      headerRefs.current.get(id)?.focus();
+    }
+  }, [columnOrder]);
 
   const visibleColumns = useMemo(
     () =>
@@ -401,6 +411,7 @@ export function DataTable<Row, ColumnId extends string>({
     if (index < 0 || next < 0 || next >= ids.length) return;
     ids.splice(index, 1);
     ids.splice(next, 0, columnId);
+    pendingColumnFocus.current = columnId;
     onColumnOrderChange(ids);
   };
 
@@ -518,6 +529,7 @@ export function DataTable<Row, ColumnId extends string>({
                     } ${isDragOver ? 'bg-metro-red/10' : ''} ${stickyActionClass}`}
                     draggable={isReorderable}
                     key={column.id}
+                    ref={(node) => { if (node) headerRefs.current.set(column.id, node); else headerRefs.current.delete(column.id); }}
                     onDragEnd={isReorderable ? handleColumnDragEnd : undefined}
                     onDragOver={
                       isReorderable ? (event) => handleColumnDragOver(event, column.id) : undefined
