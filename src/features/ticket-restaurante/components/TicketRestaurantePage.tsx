@@ -58,6 +58,7 @@ import { TicketPriceModal, TicketRulesModal } from './TicketRestauranteConfigMod
 import { CalculationPanel } from './TicketRestauranteCalculationPanel';
 import { useTicketPeriod } from './useTicketPeriod';
 import { TicketRestauranteWorkflow } from './TicketRestauranteWorkflow';
+import { TicketMonthlyInputReview, type TicketReviewKind } from './TicketMonthlyInputReview';
 import { TicketRestauranteSubviewNav, type TicketRestauranteSubview } from './TicketRestauranteSubviewNav';
 import { TicketRestaurantePeopleImportModal } from './TicketRestaurantePeopleImportModal';
 import { TicketRestauranteManualDebtPanel } from './TicketRestauranteManualDebtPanel';
@@ -182,6 +183,9 @@ export function TicketRestaurantePage({
   const [isManutencionMonthModalOpen, setIsManutencionMonthModalOpen] = useState(false);
   const [isPreviewOpen, setIsPreviewOpen] = useState(false);
   const [isAbsenceSaving, setIsAbsenceSaving] = useState(false);
+  const [isImportingAbsences, setIsImportingAbsences] = useState(false);
+  const [isImportingManutenciones, setIsImportingManutenciones] = useState(false);
+  const [isWorkflowReviewSaving, setIsWorkflowReviewSaving] = useState(false);
   const [isAbsenceImportHelpOpen, setIsAbsenceImportHelpOpen] = useState(false);
   const [editingAbsenceId, setEditingAbsenceId] = useState<string | null>(null);
   const [isPriceModalOpen, setIsPriceModalOpen] = useState(false);
@@ -386,19 +390,27 @@ export function TicketRestaurantePage({
     [calculationMonth, calculationYear, config],
   );
 
+  const absencesReviewBlocked = isImportingAbsences || isPreviewOpen || isAbsenceSaving;
+  const manutencionesReviewBlocked = isImportingManutenciones || manutencionPreviewRows.length > 0;
   const handleWorkflowReviewChange = useCallback(
-    async (
-      kind: 'absencesReviewed' | 'manutencionesReviewed' | 'manualDebtsReviewed',
-      checked: boolean,
-    ) => {
-      const result = await updateConfig(
-        withTicketWorkflowReview(config, calculationYear, calculationMonth, kind, checked),
-      );
-      if (!result.ok) {
-        await alert(result.message ?? 'No se ha podido guardar la revisión mensual.');
+    async (kind: TicketReviewKind, checked: boolean) => {
+      if (isWorkflowReviewSaving || (checked && (
+        (kind === 'absencesReviewed' && absencesReviewBlocked) ||
+        (kind === 'manutencionesReviewed' && manutencionesReviewBlocked)
+      ))) return;
+      setIsWorkflowReviewSaving(true);
+      try {
+        const result = await updateConfig(
+          withTicketWorkflowReview(config, calculationYear, calculationMonth, kind, checked),
+        );
+        if (!result.ok) {
+          await alert(result.message ?? 'No se ha podido guardar la revisión mensual.');
+        }
+      } finally {
+        setIsWorkflowReviewSaving(false);
       }
     },
-    [alert, calculationMonth, calculationYear, config, updateConfig],
+    [alert, calculationMonth, calculationYear, config, updateConfig, isWorkflowReviewSaving, absencesReviewBlocked, manutencionesReviewBlocked],
   );
 
   useEffect(() => {
@@ -626,7 +638,7 @@ export function TicketRestaurantePage({
   const selectWorkflowOrderPeriod = (year: number, month: number) => {
     order.setPeriod({ year, month });
     absenceList.setPeriod(addTicketYearMonth(year, month, -1));
-    manutencionList.setPeriod({ year, month });
+    if (!manutencionesReviewBlocked) manutencionList.setPeriod({ year, month });
   };
 
   const openWorkflowAbsences = () => {
@@ -635,8 +647,32 @@ export function TicketRestaurantePage({
   };
 
   const openWorkflowManutenciones = () => {
-    manutencionList.setPeriod(order.period);
+    // Conservar el periodo del borrador hasta que se guarde o se descarte.
+    if (!manutencionesReviewBlocked) manutencionList.setPeriod(order.period);
     setActiveSubview('manutenciones');
+  };
+
+  const navigateToSubview = (subview: TicketRestauranteSubview | null) => {
+    if (subview === activeSubview) return;
+    if (subview === 'ausencias') {
+      openWorkflowAbsences();
+    } else if (subview === 'manutenciones') {
+      openWorkflowManutenciones();
+    } else {
+      setActiveSubview(subview);
+    }
+  };
+
+  const discardManutencionPreview = async () => {
+    if (isImportingManutenciones || isManutencionMonthModalOpen || manutencionPreviewRows.length === 0) return;
+    const confirmed = await confirm(
+      'Se descartarán las filas pendientes de guardar. Las manutenciones ya guardadas no se modificarán.',
+      { title: 'Descartar importación', confirmLabel: 'Descartar borrador', danger: true },
+    );
+    if (!confirmed) return;
+    setManutencionPreviewRows([]);
+    setManutencionImportFileName('');
+    setManutencionImportMessage('Borrador descartado. No se han modificado los registros guardados.');
   };
 
   const handleImportFile = async (file: File | null) => {
@@ -644,6 +680,7 @@ export function TicketRestaurantePage({
       return;
     }
 
+    setIsImportingAbsences(true);
     setAbsenceImportFileName(file.name);
     setImportMessage(`Procesando ${file.name}...`);
 
@@ -732,6 +769,8 @@ export function TicketRestaurantePage({
           ? `No se ha podido importar el fichero: ${error.message}`
           : 'No se ha podido importar el fichero por un error no identificado.',
       );
+    } finally {
+      setIsImportingAbsences(false);
     }
   };
 
@@ -940,6 +979,7 @@ export function TicketRestaurantePage({
       return;
     }
 
+    setIsImportingManutenciones(true);
     setManutencionImportFileName(file.name);
     setManutencionImportMessage(`Procesando ${file.name}...`);
 
@@ -957,6 +997,7 @@ export function TicketRestaurantePage({
         error instanceof Error ? error.message : 'No se pudo importar el fichero de manutenciones.',
       );
     } finally {
+      setIsImportingManutenciones(false);
       if (manutencionesFileInputRef.current) {
         manutencionesFileInputRef.current.value = '';
       }
@@ -1249,10 +1290,28 @@ export function TicketRestaurantePage({
 
       <TicketRestauranteSubviewNav
         activeSubview={activeSubview}
-        onChange={setActiveSubview}
+        onChange={navigateToSubview}
         onOpenPrice={() => setIsPriceModalOpen(true)}
         onOpenRules={() => setIsRulesModalOpen(true)}
       />
+
+      {(activeSubview === 'ausencias' || activeSubview === 'manutenciones' || activeSubview === 'deudaManual') && (
+        <TicketMonthlyInputReview
+          kind={activeSubview === 'ausencias' ? 'absencesReviewed' : activeSubview === 'manutenciones' ? 'manutencionesReviewed' : 'manualDebtsReviewed'}
+          orderPeriod={order.period}
+          visiblePeriod={activeSubview === 'ausencias' ? absenceList.period : activeSubview === 'manutenciones' ? manutencionList.period : order.period}
+          reviewed={activeSubview === 'ausencias' ? workflowReview.absencesReviewed : activeSubview === 'manutenciones' ? workflowReview.manutencionesReviewed : workflowReview.manualDebtsReviewed}
+          busy={isWorkflowReviewSaving}
+          pendingInput={activeSubview === 'ausencias' ? absencesReviewBlocked : activeSubview === 'manutenciones' ? manutencionesReviewBlocked : false}
+          onAlign={() => {
+            if (activeSubview === 'ausencias') absenceList.setPeriod(workflowAbsencePeriod);
+            if (activeSubview === 'manutenciones') manutencionList.setPeriod(order.period);
+          }}
+          onReviewChange={(kind, checked) => void handleWorkflowReviewChange(kind, checked)}
+          onDiscardPreview={activeSubview === 'manutenciones' && manutencionPreviewRows.length > 0 && !isImportingManutenciones && !isManutencionMonthModalOpen ? () => void discardManutencionPreview() : undefined}
+          onNext={() => navigateToSubview(activeSubview === 'ausencias' ? 'manutenciones' : activeSubview === 'manutenciones' ? 'deudaManual' : 'computoMensual')}
+        />
+      )}
 
       {activeSubview === null ? (
         <TicketRestauranteWorkflow
@@ -1287,11 +1346,11 @@ export function TicketRestaurantePage({
           month={calculationMonth}
           onImportAbsences={() => {
             openWorkflowAbsences();
-            fileInputRef.current?.click();
+            setIsAbsenceImportHelpOpen(true);
           }}
           onImportManutenciones={() => {
             openWorkflowManutenciones();
-            manutencionesFileInputRef.current?.click();
+            if (!manutencionesReviewBlocked) manutencionesFileInputRef.current?.click();
           }}
           onPeriodChange={selectWorkflowOrderPeriod}
           onOpenAbsences={openWorkflowAbsences}
@@ -1302,6 +1361,9 @@ export function TicketRestaurantePage({
           onOpenMonthlyCalculation={() => setActiveSubview('computoMensual')}
           onOpenPeople={() => setActiveSubview('personas')}
           onOpenPrice={() => setIsPriceModalOpen(true)}
+          reviewBusy={isWorkflowReviewSaving}
+          absencesReviewBlocked={absencesReviewBlocked}
+          manutencionesReviewBlocked={manutencionesReviewBlocked}
           onReviewChange={(kind, checked) => void handleWorkflowReviewChange(kind, checked)}
           year={calculationYear}
         />
