@@ -29,8 +29,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 13 | Comité, Paritaria, Actas y Coordinación | integrada | [#647](https://github.com/josebasegura-JAS/TrAccion/pull/647) | `71079ec37341b4e5cce0c024c6cb67b7c36413c4` |
 | 14 | Actividades Externas y Especiales | integrada | [#648](https://github.com/josebasegura-JAS/TrAccion/pull/648) | `9f67526d2a25278b6a8c78ce0135d006e0636eac` |
 | 15 | Ajustes y módulos restantes | integrada | [#649](https://github.com/josebasegura-JAS/TrAccion/pull/649) | `c4c58c8228ae573384c9530bee661b397531c0c0` |
-| 16 | Accesibilidad y escalado | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/16-accesibilidad-escalado) | — |
-| 17 | Eficiencia y coherencia | pendiente | — | — |
+| 16 | Accesibilidad y escalado | integrada | [#650](https://github.com/josebasegura-JAS/TrAccion/pull/650) | `0125432cc88af668d56990fbcee5f335c4921c48` |
+| 17 | Eficiencia y coherencia | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/17-contexto-eficiencia) | — |
 | 18 | Auditoría final y regresión integral | pendiente | — | — |
 
 ## 01 · Ticket Restaurante
@@ -160,3 +160,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - DataTable: región de desplazamiento accesible por teclado, reordenación mediante Alt+flechas sobre cabeceras, retorno del foco a la columna movida y conservación de las acciones fijas y del redimensionado. No se modifican datos ni preferencias persistidas. Se evita repetir la acción de fila al mantener pulsada la tecla.
 - Navegación: estado expandido de grupos, Escape cierra el panel temporal devolviendo el foco, cierre explícito también desfija el panel. Desplazamiento vertical del menú y ancho limitado al viewport. Enlace para saltar al contenido principal. Buscadores y selectores admiten anchos menores; limpiar búsqueda respeta disabled/readOnly.
 - Se añaden cuatro casos unitarios y una prueba web a 1093×614 píxeles CSS (aproximación del portátil 1366×768 al 125 %), reforzando las regresiones de foco existentes. Revisión estática; pendientes GitHub Actions y verificación real en Windows al 100/125/150 %, sin afirmar conformidad WCAG ni equivalencia exacta del escalado de Windows. Siguiente: eficiencia, coherencia y simplificación (17).
+- PR #650 integrada tras simular scrollTo en jsdom, conservando las comprobaciones. [Validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48270804674).
+
+## 17 · Eficiencia y coherencia
+
+- Preferencias de vista en memoria de la ventana: responsable, atención, acciones y orden de Tareas; tamaño de página de Plantilla; trámite y año de Actividades Externas; tipo de seguimiento de Ayuda Escolar. Se restauran al remontar la pantalla, no tras reiniciar. No se guardan búsquedas nuevas, formularios, identificadores de expedientes, decisiones, periodos de pedido ni alcances de exportación. No se conservan módulos montados ni se añaden suscripciones en segundo plano.
+- Tareas incluye los filtros de atención y acciones pendientes en Limpiar todo, sin alterar la ordenación. Actividades Externas permite restablecer la bandeja. Plantilla evita el doble botón de limpieza y memoriza estadísticas y opciones derivadas de la población; el rótulo de la exportación corresponde a los filtros diferidos que producen sus filas. No se afirma una mejora de rendimiento medida.
+- Indicador global: no repetir un éxito histórico al suscribirse, conservando avisos pendientes, errores y éxitos nuevos. Se mantienen los banners persistentes de fallos de escritura; no se suprimen avisos de seguridad.
+- Regresiones del estado de vista y feedback, revisión estática. Pendientes GitHub Actions y prueba manual final. Siguiente: auditoría final y regresión integral (18).
