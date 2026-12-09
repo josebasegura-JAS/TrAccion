@@ -504,14 +504,6 @@ export function TeletrabajoPage({
           onClear: () => setFilter('tipoSolicitud', ''),
         }
       : null,
-    filters.periodo
-      ? {
-          key: 'periodo',
-          label: 'Periodo',
-          value: filters.periodo,
-          onClear: () => setFilter('periodo', ''),
-        }
-      : null,
     incidentFilter
       ? {
           key: 'incidentFilter',
@@ -1145,31 +1137,29 @@ export function TeletrabajoPage({
         solicitudesByPuestoCount={solicitudesByPuestoCount}
       />
 
-      {(!filters.periodo || isHistoricoOpen) && (
-        <TeletrabajoHistoricoSection
-          columns={teletrabajoTableColumns}
-          employeesByEmpleado={employeesByEmpleado}
-          gruposByIdMap={gruposByIdMap}
-          groups={historicoGroups}
-          historicalCount={historicoSolicitudes.length}
-          isOpen={isHistoricoOpen}
-          onColumnOrderChange={setColumnOrder}
-          onColumnWidthChange={setColumnWidth}
-          onRowClick={openEditor}
-          onSortChange={setSort}
-          onToggle={() => setIsHistoricoOpen((current) => !current)}
-          onTogglePeriodo={(periodo) =>
-            setOpenHistoricoPeriodos((current) => ({
-              ...current,
-              [periodo]: !current[periodo],
-            }))
-          }
-          openPeriodos={openHistoricoPeriodos}
-          preferences={preferences}
-          puestosByKey={puestosByKey}
-          solicitudesByPuestoCount={solicitudesByPuestoCount}
-        />
-      )}
+      <TeletrabajoHistoricoSection
+        columns={teletrabajoTableColumns}
+        employeesByEmpleado={employeesByEmpleado}
+        gruposByIdMap={gruposByIdMap}
+        groups={historicoGroups}
+        historicalCount={historicoSolicitudes.length}
+        isOpen={isHistoricoOpen}
+        onColumnOrderChange={setColumnOrder}
+        onColumnWidthChange={setColumnWidth}
+        onRowClick={openEditor}
+        onSortChange={setSort}
+        onToggle={() => setIsHistoricoOpen((current) => !current)}
+        onTogglePeriodo={(periodo) =>
+          setOpenHistoricoPeriodos((current) => ({
+            ...current,
+            [periodo]: !current[periodo],
+          }))
+        }
+        openPeriodos={openHistoricoPeriodos}
+        preferences={preferences}
+        puestosByKey={puestosByKey}
+        solicitudesByPuestoCount={solicitudesByPuestoCount}
+      />
 
         </>
       )}
