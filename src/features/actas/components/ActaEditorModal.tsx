@@ -186,7 +186,7 @@ export function ActaEditorModal({
             </div>
             {draft.estado === 'Pendiente de realizar' ? (
               <div className="rounded-lg border border-amber-400/25 bg-amber-400/[0.06] px-3 py-2 text-xs leading-5 text-amber-100">
-                Genera el correo de Outlook del borrador para iniciar automáticamente el plazo de alegaciones.
+                Prepara el borrador en Outlook. Al generarlo correctamente, TrAcción inicia el plazo de alegaciones según el flujo vigente; debes enviar el correo desde Outlook.
               </div>
             ) : (
               <ActionButton
