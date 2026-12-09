@@ -2,7 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { sortDataTableRows } from '../shared/table/tableSorting';
 import { useTableViewPreferences } from '../shared/table/useTableViewPreferences';
 import { TeletrabajoEditor } from './TeletrabajoEditor';
-import { getTeletrabajoOrdinaryDeadline, isTeletrabajoOrdinaryAdmissionClosed } from '../features/teletrabajo/domain/modalidadTramitacion';
+import { getTeletrabajoModalidad, getTeletrabajoOrdinaryDeadline, isTeletrabajoOrdinaryAdmissionClosed } from '../features/teletrabajo/domain/modalidadTramitacion';
 import { filterSolicitudesByTeletrabajoModalidad, type TeletrabajoOrdinaryClosure } from '../features/teletrabajo/domain/cierreOrdinario';
 import { loadTeletrabajoOrdinaryClosure, registerTeletrabajoOrdinaryClosure } from '../features/teletrabajo/store/teletrabajoClosureRepository';
 import { TeletrabajoFiltersBar } from '../features/teletrabajo/components/TeletrabajoFiltersBar';
@@ -10,6 +10,7 @@ import { TeletrabajoPageHeader } from '../features/teletrabajo/components/Teletr
 import { TeletrabajoWorkflow } from '../features/teletrabajo/components/TeletrabajoWorkflow';
 import { TeletrabajoStatusMessages } from '../features/teletrabajo/components/TeletrabajoStatusMessages';
 import { TeletrabajoIncidentSummaryBar } from '../features/teletrabajo/components/TeletrabajoIncidentSummaryBar';
+import { TeletrabajoModalidadSelector } from '../features/teletrabajo/components/TeletrabajoModalidadSelector';
 import { TeletrabajoPeriodoModal } from '../features/teletrabajo/components/TeletrabajoPeriodoModal';
 import {
   TeletrabajoEncuestaImportModal,
@@ -266,6 +267,10 @@ export function TeletrabajoPage({
     () => filterTeletrabajoSolicitudes(solicitudesWithPlantillaData, mainFilters),
     [mainFilters, solicitudesWithPlantillaData],
   );
+  const periodRows = useMemo(
+    () => visibleSolicitudes.filter((solicitud) => solicitud.periodo === mainPeriodo),
+    [mainPeriodo, visibleSolicitudes],
+  );
   const baseFilteredSolicitudes = useMemo(
     () => filterSolicitudesByTeletrabajoModalidad(periodFilteredSolicitudes, modalidadTab),
     [periodFilteredSolicitudes, modalidadTab],
@@ -294,6 +299,8 @@ export function TeletrabajoPage({
   const incidentStats = useMemo(() => {
     const initial = {
       total: baseFilteredSolicitudes.length,
+      unresolved: 0,
+      deniedOrWithdrawn: 0,
       conflicts: 0,
       blocked: 0,
       reviewedPending: 0,
@@ -302,6 +309,8 @@ export function TeletrabajoPage({
     };
 
     return baseFilteredSolicitudes.reduce((stats, solicitud) => {
+      if (solicitud.estado === 'pendiente' || solicitud.estado === 'analizada') stats.unresolved += 1;
+      if (solicitud.estado === 'denegada' || solicitud.estado === 'desistida') stats.deniedOrWithdrawn += 1;
       const meta = getTeletrabajoIncidentMeta(
         solicitud,
         puestosByKey,
@@ -336,8 +345,8 @@ export function TeletrabajoPage({
     solicitudesByPuestoCount,
   ]);
   const workflowRows = useMemo(
-    () => visibleSolicitudes.filter((solicitud) => solicitud.periodo === mainPeriodo),
-    [mainPeriodo, visibleSolicitudes],
+    () => filterSolicitudesByTeletrabajoModalidad(periodRows, modalidadTab),
+    [periodRows, modalidadTab],
   );
   const workflowStats = useMemo(
     () => ({
@@ -373,12 +382,8 @@ export function TeletrabajoPage({
 
   const historicoSolicitudes = useMemo(() => {
     const historicalRows = solicitudesWithPlantillaData.filter(
-      (solicitud) => !solicitud.deletedAt && solicitud.periodo !== currentPeriodo,
+      (solicitud) => !solicitud.deletedAt && solicitud.periodo !== currentPeriodo && solicitud.periodo !== mainPeriodo,
     );
-
-    if (filters.periodo) {
-      return [];
-    }
 
     return filterTeletrabajoSolicitudes(historicalRows, { ...filters, periodo: '' }).filter(
       (solicitud) =>
@@ -393,6 +398,7 @@ export function TeletrabajoPage({
     );
   }, [
     currentPeriodo,
+    mainPeriodo,
     employeesByEmpleado,
     filters,
     gruposByIdMap,
@@ -470,7 +476,7 @@ export function TeletrabajoPage({
     ['Estado', filters.estado],
     ['Tipo', filters.tipoSolicitud],
     ['Tramitación', modalidadTab === 'ordinaria' ? 'Ordinaria' : modalidadTab === 'extraordinaria' ? 'Extraordinaria' : 'Sin clasificar'],
-    ['Periodo', filters.periodo],
+    ['Periodo', mainPeriodo],
     ['Incidencias', incidentFilter ? TELETRABAJO_INCIDENT_FILTER_LABELS[incidentFilter] : ''],
   ]);
   const activeFilterChips: ActiveFilterChip[] = [
@@ -498,14 +504,6 @@ export function TeletrabajoPage({
           onClear: () => setFilter('tipoSolicitud', ''),
         }
       : null,
-    filters.periodo
-      ? {
-          key: 'periodo',
-          label: 'Periodo',
-          value: filters.periodo,
-          onClear: () => setFilter('periodo', ''),
-        }
-      : null,
     incidentFilter
       ? {
           key: 'incidentFilter',
@@ -521,7 +519,6 @@ export function TeletrabajoPage({
     setFilter('search', '');
     setFilter('estado', '');
     setFilter('tipoSolicitud', '');
-    setFilter('periodo', '');
   };
 
   const openPeriodoModal = () => {
@@ -627,10 +624,18 @@ export function TeletrabajoPage({
 
     selectSolicitud(targetSolicitud.id);
     setEditingSolicitudId(targetSolicitud.id);
+    const modalidad = getTeletrabajoModalidad(targetSolicitud);
+    setFilter('periodo', targetSolicitud.periodo);
+    setFilter('search', '');
+    setFilter('estado', '');
+    setFilter('tipoSolicitud', '');
+    setIncidentFilter('');
+    setModalidadTab(modalidad);
+    setDireccionExportScope(getDefaultTeletrabajoDireccionExportScope(modalidad));
     setShowWorkflow(false);
     setEditorMode('edit');
     processedNavigationNonceRef.current = navigationNonce;
-  }, [initialSolicitudId, navigationNonce, selectSolicitud, visibleSolicitudes]);
+  }, [initialSolicitudId, navigationNonce, selectSolicitud, setFilter, visibleSolicitudes]);
 
   const handleImportEncuesta = async (file: File) => {
     try {
@@ -983,8 +988,9 @@ export function TeletrabajoPage({
     }
   };
 
-  const openOperationalView = useCallback(() => {
-    setShowWorkflow(false);
+  const changeModalidad = useCallback((value: typeof modalidadTab) => {
+    setModalidadTab(value);
+    setDireccionExportScope(getDefaultTeletrabajoDireccionExportScope(value));
   }, []);
 
   const openOperationalFiltered = useCallback(
@@ -1003,6 +1009,7 @@ export function TeletrabajoPage({
       className="space-y-3"
       id="teletrabajo"
     >
+      <TeletrabajoModalidadSelector modalidad={modalidadTab} rows={periodRows} onChange={changeModalidad} periodo={mainPeriodo} />
       {showWorkflow ? (
         <TeletrabajoWorkflow
           analizadas={workflowStats.analizadas}
@@ -1015,19 +1022,18 @@ export function TeletrabajoPage({
           nuevas={workflowStats.nuevas}
           onExportDireccion={() => void handleExportDireccion()}
           onOpenAprobadas={() => openOperationalFiltered({ estado: 'aprobada' })}
-          onOpenDenegadas={() => openOperationalFiltered({ estado: 'denegada' })}
+          onOpenDenegadas={() => openOperationalFiltered({ incident: 'denegadasDesistidas' })}
           onOpenGrupos={() => setIsGruposCoberturaModalOpen(true)}
           onOpenHistorico={() => {
-            setFilter('periodo', '');
             setIsHistoricoOpen(true);
             setShowWorkflow(false);
           }}
           onOpenIncidencias={() => openOperationalFiltered({ incident: 'conflictos' })}
-          onOpenPendientes={() => openOperationalFiltered({ estado: 'pendiente' })}
+          onOpenPendientes={() => openOperationalFiltered({ incident: 'porResolver' })}
           onOpenPeriodos={openPeriodoModal}
           onOpenPuestos={() => setIsPuestosModalOpen(true)}
-          onOpenSolicitudes={openOperationalView}
-          onOpenValidacion={() => openOperationalFiltered({ incident: 'sinRevisar' })}
+          onOpenSolicitudes={() => openOperationalFiltered()}
+          onOpenValidacion={() => openOperationalFiltered({ incident: 'porResolver' })}
           onPeriodoChange={(periodo) => setFilter('periodo', periodo)}
           pendientes={workflowStats.pendientes}
           periodo={mainPeriodo}
@@ -1063,29 +1069,7 @@ export function TeletrabajoPage({
       />
 
       <TeletrabajoFiltersBar filters={filters} periodos={periodos} onSetFilter={setFilter} />
-      <div className="rounded-xl border border-metro-border bg-metro-panel/50 p-3 space-y-2">
-        <div className="flex flex-wrap items-center gap-2" role="group" aria-label="Modalidad de tramitación">
-          {([
-            ['extraordinaria', 'Extraordinarias'],
-            ['ordinaria', 'Campaña ordinaria'],
-            ['sin_clasificar', 'Sin clasificar'],
-          ] as const).map(([value, label]) => (
-            <button
-              key={value}
-              type="button"
-              aria-pressed={modalidadTab === value}
-              className={`rounded-lg border px-3 py-1.5 text-xs font-semibold ${modalidadTab === value
-                ? 'border-sky-400/60 bg-sky-400/15 text-metro-text'
-                : 'border-metro-border text-metro-muted hover:text-metro-text'}`}
-              onClick={() => {
-                setModalidadTab(value);
-                setDireccionExportScope(getDefaultTeletrabajoDireccionExportScope(value));
-              }}
-            >
-              {label} ({filterSolicitudesByTeletrabajoModalidad(periodFilteredSolicitudes, value).length})
-            </button>
-          ))}
-        </div>
+      {(modalidadTab === 'ordinaria' || closureStatus) && <div className="rounded-xl border border-metro-border bg-metro-panel/50 p-3 space-y-2">
         {modalidadTab === 'ordinaria' && (
           <div className="flex flex-wrap items-center gap-2 text-xs text-metro-muted">
             <span>Admisión ordinaria hasta {getTeletrabajoOrdinaryDeadline(mainPeriodo) ?? 'fecha no disponible'}.</span>
@@ -1118,7 +1102,7 @@ export function TeletrabajoPage({
           </p>
         )}
         {closureStatus && <p role="status" className="text-xs text-amber-300">{closureStatus}</p>}
-      </div>
+      </div>}
 
       <TeletrabajoIncidentSummaryBar
         activeFilter={incidentFilter}
@@ -1153,31 +1137,29 @@ export function TeletrabajoPage({
         solicitudesByPuestoCount={solicitudesByPuestoCount}
       />
 
-      {!filters.periodo && (
-        <TeletrabajoHistoricoSection
-          columns={teletrabajoTableColumns}
-          employeesByEmpleado={employeesByEmpleado}
-          gruposByIdMap={gruposByIdMap}
-          groups={historicoGroups}
-          historicalCount={historicoSolicitudes.length}
-          isOpen={isHistoricoOpen}
-          onColumnOrderChange={setColumnOrder}
-          onColumnWidthChange={setColumnWidth}
-          onRowClick={openEditor}
-          onSortChange={setSort}
-          onToggle={() => setIsHistoricoOpen((current) => !current)}
-          onTogglePeriodo={(periodo) =>
-            setOpenHistoricoPeriodos((current) => ({
-              ...current,
-              [periodo]: !current[periodo],
-            }))
-          }
-          openPeriodos={openHistoricoPeriodos}
-          preferences={preferences}
-          puestosByKey={puestosByKey}
-          solicitudesByPuestoCount={solicitudesByPuestoCount}
-        />
-      )}
+      <TeletrabajoHistoricoSection
+        columns={teletrabajoTableColumns}
+        employeesByEmpleado={employeesByEmpleado}
+        gruposByIdMap={gruposByIdMap}
+        groups={historicoGroups}
+        historicalCount={historicoSolicitudes.length}
+        isOpen={isHistoricoOpen}
+        onColumnOrderChange={setColumnOrder}
+        onColumnWidthChange={setColumnWidth}
+        onRowClick={openEditor}
+        onSortChange={setSort}
+        onToggle={() => setIsHistoricoOpen((current) => !current)}
+        onTogglePeriodo={(periodo) =>
+          setOpenHistoricoPeriodos((current) => ({
+            ...current,
+            [periodo]: !current[periodo],
+          }))
+        }
+        openPeriodos={openHistoricoPeriodos}
+        preferences={preferences}
+        puestosByKey={puestosByKey}
+        solicitudesByPuestoCount={solicitudesByPuestoCount}
+      />
 
         </>
       )}

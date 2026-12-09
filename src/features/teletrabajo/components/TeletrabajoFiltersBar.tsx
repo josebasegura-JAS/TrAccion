@@ -15,14 +15,13 @@ export function TeletrabajoFiltersBar({
   onSetFilter,
 }: TeletrabajoFiltersBarProps) {
   const hasActiveFilters = Boolean(
-    filters.search || filters.estado || filters.tipoSolicitud || filters.periodo,
+    filters.search || filters.estado || filters.tipoSolicitud,
   );
 
   const clearFilters = () => {
     onSetFilter('search', '');
     onSetFilter('estado', '');
     onSetFilter('tipoSolicitud', '');
-    onSetFilter('periodo', '');
   };
 
   return (
@@ -59,7 +58,7 @@ export function TeletrabajoFiltersBar({
         label="Periodo"
         onChange={(value) => onSetFilter('periodo', value)}
         options={periodos}
-        placeholder="Periodo"
+        placeholder="Periodo actual"
         value={filters.periodo}
       />
 

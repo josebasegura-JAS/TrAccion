@@ -174,7 +174,7 @@ export function TeletrabajoWorkflow({
       ? {
           eyebrow: 'Siguiente paso recomendado',
           title: 'Registrar las solicitudes del periodo',
-          detail: `Todavía no hay solicitudes en ${periodo}. Puedes dar una de alta o entrar en la vista de solicitudes para importar y registrar las recibidas.`,
+          detail: `Todavía no hay solicitudes de esta modalidad en ${periodo}. Puedes dar una de alta o entrar en la vista de solicitudes para importar y registrar las recibidas.`,
           button: 'Ir a solicitudes',
           icon: UserPlus,
           onClick: onOpenSolicitudes,
@@ -220,7 +220,7 @@ export function TeletrabajoWorkflow({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-base font-extrabold text-metro-text">Proceso de Teletrabajo</p>
-            <p className="mt-1 text-xs text-metro-muted">Sigue el periodo de principio a fin. La aplicación te indicará qué requiere atención.</p>
+            <p className="mt-1 text-xs text-metro-muted">Revisa la modalidad seleccionada del periodo. La aplicación te indica qué requiere atención.</p>
           </div>
           <select
             aria-label="Periodo activo"
@@ -312,7 +312,7 @@ export function TeletrabajoWorkflow({
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
             <p className="text-sm font-extrabold text-metro-text">Resumen del periodo</p>
-            <p className="mt-1 text-[11px] text-metro-muted">La información esencial para saber dónde está el proceso.</p>
+            <p className="mt-1 text-[11px] text-metro-muted">Contadores del periodo y modalidad seleccionados, sin filtros de búsqueda.</p>
           </div>
           <div className="grid min-w-0 flex-1 gap-2 sm:grid-cols-2 lg:max-w-3xl lg:grid-cols-4">
             <button className="rounded-lg border border-metro-border bg-metro-surface/55 px-3 py-2 text-left hover:bg-metro-raised" onClick={onOpenSolicitudes} type="button">
