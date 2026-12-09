@@ -185,6 +185,19 @@ describe('revisión del cálculo por incidencias', () => {
     fireEvent.change(screen.getByRole('searchbox', { name: 'Buscar persona en el cálculo' }), { target: { value: 'benat' } });
     expect(screen.queryByText('Ana Normal')).not.toBeInTheDocument();
     expect(screen.getByText('Beñat Deuda')).toBeInTheDocument();
+    const originalTraccion = window.traccion;
+    const openTicketRestaurantLoadWorkbook = vi.fn(async () => ({ ok: true }));
+    try {
+      Object.defineProperty(window, 'traccion', { configurable: true, value: { ...originalTraccion, openTicketRestaurantLoadWorkbook } });
+      fireEvent.click(screen.getByRole('button', { name: 'A cargar' }));
+      await waitFor(() => expect(openTicketRestaurantLoadWorkbook).toHaveBeenCalledWith(expect.objectContaining({
+        fileName: 'A_cargar_2026-12.xlsx',
+        rows: [expect.objectContaining({ ceco: '100' }), expect.objectContaining({ ceco: '500' })],
+      })));
+    } finally {
+      Object.defineProperty(window, 'traccion', { configurable: true, value: originalTraccion });
+    }
+    expect(onUpdateConfig).not.toHaveBeenCalled();
     fireEvent.click(screen.getByRole('button', { name: 'Registrar pedido realizado' }));
     const dialog = screen.getByRole('dialog', { name: 'Confirmar pedido realizado' });
     expect(dialog).toHaveTextContent('23 tickets');
