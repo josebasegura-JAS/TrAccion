@@ -24,8 +24,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 08 | Ticket Restaurante · reorganización principal | integrada | [#641](https://github.com/josebasegura-JAS/TrAccion/pull/641) | `166d94d7dfeda07e77869f00088b1311304923f3` |
 | 09 | Ticket Restaurante · integración de entradas | integrada | [#642](https://github.com/josebasegura-JAS/TrAccion/pull/642) | `ec7343302cb9dd7e8de81b9b71b59c036d80dbf2` |
 | 10 | Ticket Restaurante · gestión por excepciones y pedido | integrada | [#643](https://github.com/josebasegura-JAS/TrAccion/pull/643) | `e2b533b86f24699413d97ad599ac18ad304f8f7c` |
-| 11 | Lotería | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/11-loteria) | — |
-| 12 | Teletrabajo | pendiente | — | — |
+| 11 | Lotería | integrada | [#644](https://github.com/josebasegura-JAS/TrAccion/pull/644) | `55d52564d21950490a615f2d30376f73635f190d` |
+| 12 | Teletrabajo | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/12-teletrabajo) | — |
 | 13 | Comité, Paritaria, Actas y Coordinación | pendiente | — | — |
 | 14 | Actividades Externas y Especiales | pendiente | — | — |
 | 15 | Ajustes y módulos restantes | pendiente | — | — |
@@ -121,3 +121,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Navegación directa entre fases desde los paneles, pendiente de cobro junto a los controles de seguimiento y revisión del seguimiento desde su propio panel. Avisos de cierre con acceso a los controles que permiten resolver los pendientes, conservando las confirmaciones y las reglas de cierre y nueva campaña.
 - Se muestran los errores de guardado aunque haya un borrador pendiente. Se inhiben los guardados de campaña simultáneos desde la cabecera y las marcas de fase mientras hay una operación activa; se conservan los mecanismos de concurrencia y recuperación existentes.
 - Pruebas de navegación y feedback. Revisión estática; pendientes GitHub Actions y comprobación manual final. Sin cambios en cálculos, almacenamiento, Excel, Outlook ni histórico. Siguiente: Teletrabajo (12).
+- PR #644 integrada tras [validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48247205756).
+
+## 12 · Teletrabajo
+
+- Selector de modalidad común a resumen y solicitudes, con contadores del periodo completo antes de filtros. Los indicadores del resumen corresponden a la modalidad elegida. Por resolver incluye pendientes y analizadas; denegadas/desistidas incluye ambos estados. Los accesos limpian filtros de búsqueda y tipo, conservando el periodo y modalidad.
+- Navegación a un expediente desde otro módulo abre su periodo y modalidad. Limpiar filtros no cambia el periodo; el selector sigue permitiendo volver al actual. Histórico accesible desde el resumen sin cambiar el periodo de trabajo; conserva su alcance de periodos anteriores y excluye el periodo ya mostrado en la tabla principal.
+- Se conservan las reglas de antigüedad, cobertura por día/grupo, clasificación, decisiones administrativas, cierre ordinario y alcances de Excel Dirección. Los nuevos filtros de presentación afectan a las exportaciones de vista actual según su contrato existente, no al informe extraordinario completo.
+- Se añaden pruebas de selector y filtros. Revisión estática; pendientes GitHub Actions y comprobación manual final. Siguiente: Comité, Paritaria, Actas y Coordinación (13).
