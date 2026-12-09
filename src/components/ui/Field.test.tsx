@@ -19,6 +19,11 @@ describe('Field', () => {
     expect(screen.getByText('Empleado').closest('label')).toHaveAttribute('for', 'employee-number');
   });
 
+  it('mantiene la asociación incluso si htmlFor explícito difiere del id del control', () => {
+    render(<Field htmlFor="custom-id" label="Nombre"><Input id="old-id" /></Field>);
+    expect(screen.getByRole('textbox', { name: 'Nombre' })).toHaveAttribute('id', 'custom-id');
+  });
+
   it('mantiene hint y error asociados mediante aria-describedby', () => {
     render(
       <Field error="Valor obligatorio" hint="Introduce el número de empleado" label="Empleado">
