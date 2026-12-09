@@ -32,6 +32,7 @@ export const CoordinationPointEditor = memo(function CoordinationPointEditor({
   index,
   isUnion,
   meetingOpen,
+  meetingId,
   onConvertToTask,
   onDelete,
   onDraftChange,
@@ -41,6 +42,7 @@ export const CoordinationPointEditor = memo(function CoordinationPointEditor({
   index: number;
   isUnion: boolean;
   meetingOpen: boolean;
+  meetingId?: string;
   onConvertToTask: (pointId: string) => void;
   onDelete: (pointId: string, title: string) => void;
   onDraftChange: (pointId: string, draft: CoordinationPointDraft, dirty: boolean) => void;
@@ -116,7 +118,7 @@ export const CoordinationPointEditor = memo(function CoordinationPointEditor({
               variant="secondary"
               size="sm"
               icon={ArrowRight}
-              onClick={() => navigateInApp({ view: 'tareas', recordId: point.taskId ?? undefined })}
+              onClick={() => navigateInApp({ view: 'tareas', recordId: point.taskId ?? undefined, ...(meetingId ? { returnTo: { view: 'coordinacion' as const, recordId: meetingId, pointId: point.id } } : {}) })}
               title="Abrir la tarea vinculada"
             >
               Abrir tarea
