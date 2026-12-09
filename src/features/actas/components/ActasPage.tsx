@@ -142,17 +142,19 @@ export function ActasPage({ sourceSessionId }: { sourceSessionId?: string } = {}
     });
 
   useEffect(() => {
-    load();
+    // La consulta de origen incluye el histórico. No lanzar en paralelo una
+    // carga parcial que pueda sustituir después los registros ya recuperados.
+    if (sourceSessionId) loadHistoricalActas(); else load();
     loadConfiguracion();
-  }, [load, loadConfiguracion]);
+  }, [load, loadConfiguracion, loadHistoricalActas, sourceSessionId]);
 
   useEffect(() => {
-    if (hasLoadedHistoricalActas) {
+    if (sourceSessionId || hasLoadedHistoricalActas) {
       return;
     }
 
     const needsHistoricalActas = Boolean(
-      sourceSessionId || search.trim() || yearFilter || Object.values(openHistoryYears).some(Boolean),
+      search.trim() || yearFilter || Object.values(openHistoryYears).some(Boolean),
     );
     if (needsHistoricalActas) {
       loadHistoricalActas();
