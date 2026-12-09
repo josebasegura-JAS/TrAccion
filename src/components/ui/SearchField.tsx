@@ -24,7 +24,7 @@ export function SearchField({
   return (
     <div
       className={cx(
-        'relative h-10 min-w-[14rem] flex-1 rounded-xl border border-metro-border bg-metro-surface/80 shadow-inner shadow-slate-950/10',
+        'relative h-10 min-w-0 max-w-full flex-[1_1_14rem] rounded-xl border border-metro-border bg-metro-surface/80 shadow-inner shadow-slate-950/10',
         'focus-within:border-metro-red',
         wrapperClassName,
       )}
@@ -48,6 +48,7 @@ export function SearchField({
         <button
           aria-label="Limpiar búsqueda"
           className="absolute right-2 top-1/2 flex h-6 w-6 -translate-y-1/2 items-center justify-center rounded-md text-metro-muted transition hover:bg-metro-panel hover:text-metro-text"
+          disabled={props.disabled || props.readOnly}
           onClick={onClear}
           type="button"
         >

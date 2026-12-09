@@ -1,6 +1,7 @@
 import { useRef } from 'react';
 import type { ReactNode } from 'react';
 import { useModalFocusTrap } from '../../hooks/useModalFocusTrap';
+import { getTabbableElements } from '../../hooks/tabbableElements';
 
 function cx(...classes: Array<string | false | null | undefined>) {
   return classes.filter(Boolean).join(' ');
@@ -16,20 +17,6 @@ const MODAL_SIZE_CLASS: Record<ModalSize, string> = {
 };
 
 const LEGACY_DIALOG_SELECTOR = '[data-legacy-modal="true"][role="dialog"][aria-modal="true"]';
-const LEGACY_FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'area[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  'iframe',
-  'object',
-  'embed',
-  '[contenteditable="true"]',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
-
 type LegacyDialogEntry = {
   dialog: HTMLElement;
   returnFocus: HTMLElement | null;
@@ -38,12 +25,6 @@ type LegacyDialogEntry = {
 
 const legacyDialogStack: LegacyDialogEntry[] = [];
 let lastInteractionTarget: HTMLElement | null = null;
-
-function getLegacyFocusableElements(dialog: HTMLElement): HTMLElement[] {
-  return Array.from(dialog.querySelectorAll<HTMLElement>(LEGACY_FOCUSABLE_SELECTOR)).filter(
-    (element) => !element.closest('[aria-hidden="true"], [inert]'),
-  );
-}
 
 function getTopLegacyDialog(): LegacyDialogEntry | undefined {
   for (let index = legacyDialogStack.length - 1; index >= 0; index -= 1) {
@@ -87,7 +68,7 @@ function registerLegacyDialog(dialog: HTMLElement) {
 
   queueMicrotask(() => {
     if (getTopLegacyDialog()?.dialog !== dialog || !dialog.isConnected) return;
-    const firstFocusable = getLegacyFocusableElements(dialog)[0] ?? dialog;
+    const firstFocusable = getTabbableElements(dialog)[0] ?? dialog;
     firstFocusable.focus();
   });
 }
@@ -156,7 +137,7 @@ function startLegacyDialogAccessibilityBridge() {
 
       if (event.key !== 'Tab') return;
 
-      const focusable = getLegacyFocusableElements(dialog);
+      const focusable = getTabbableElements(dialog);
       if (focusable.length === 0) {
         event.preventDefault();
         dialog.focus();
@@ -166,7 +147,7 @@ function startLegacyDialogAccessibilityBridge() {
       const first = focusable[0];
       const last = focusable[focusable.length - 1];
       const active = document.activeElement;
-      const focusInside = active instanceof Node && dialog.contains(active);
+      const focusInside = active instanceof HTMLElement && focusable.includes(active);
 
       if (event.shiftKey) {
         if (!focusInside || active === first) {
@@ -266,7 +247,7 @@ export function ModalHeader({ children, className }: { children: ReactNode; clas
   return (
     <header
       className={cx(
-        'flex shrink-0 items-start justify-between gap-3 border-b border-metro-border/65 bg-metro-panel/35 px-4 py-2.5',
+        'flex shrink-0 flex-wrap items-start justify-between gap-3 border-b border-metro-border/65 bg-metro-panel/35 px-4 py-2.5',
         className,
       )}
     >
@@ -286,7 +267,7 @@ export function ModalTitle({
 }) {
   return (
     <div className="min-w-0">
-      <h2 className="truncate text-base font-bold text-metro-text" id={id}>
+      <h2 className="break-words text-base font-bold text-metro-text" id={id}>
         {children}
       </h2>
       {subtitle ? <p className="mt-0.5 text-xs text-metro-muted">{subtitle}</p> : null}
@@ -295,7 +276,7 @@ export function ModalTitle({
 }
 
 export function ModalBody({ children, className }: { children: ReactNode; className?: string }) {
-  return <div className={cx('min-h-0 flex-1 overflow-y-auto px-4 py-3', className)}>{children}</div>;
+  return <div className={cx('min-h-0 min-w-0 flex-1 overflow-auto px-4 py-3', className)}>{children}</div>;
 }
 
 export function ModalFooter({ children, className }: { children: ReactNode; className?: string }) {

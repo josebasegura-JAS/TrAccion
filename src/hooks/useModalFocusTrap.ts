@@ -1,19 +1,7 @@
 import { useEffect, useRef } from 'react';
 import type { RefObject } from 'react';
 
-const FOCUSABLE_SELECTOR = [
-  'a[href]',
-  'area[href]',
-  'button:not([disabled])',
-  'input:not([disabled]):not([type="hidden"])',
-  'select:not([disabled])',
-  'textarea:not([disabled])',
-  'iframe',
-  'object',
-  'embed',
-  '[contenteditable="true"]',
-  '[tabindex]:not([tabindex="-1"])',
-].join(',');
+import { getTabbableElements } from './tabbableElements';
 
 type ModalStackEntry = {
   id: symbol;
@@ -51,16 +39,6 @@ function getTopModal(): ModalStackEntry | undefined {
   return topModal;
 }
 
-function getFocusableElements(container: HTMLElement): HTMLElement[] {
-  return Array.from(container.querySelectorAll<HTMLElement>(FOCUSABLE_SELECTOR)).filter((element) => {
-    if (element.getAttribute('aria-hidden') === 'true') {
-      return false;
-    }
-
-    return !element.closest('[aria-hidden="true"], [inert]');
-  });
-}
-
 /**
  * Encierra el foco dentro del modal superior, gestiona Escape y devuelve el
  * foco al elemento que abrió el diálogo cuando este se desmonta.
@@ -89,8 +67,9 @@ export function useModalFocusTrap(
         return;
       }
 
-      const autofocusElement = container.querySelector<HTMLElement>('[autofocus]');
-      const firstFocusable = autofocusElement ?? getFocusableElements(container)[0] ?? container;
+      const focusable = getTabbableElements(container);
+      const autofocusElement = focusable.find(element => element.hasAttribute('autofocus'));
+      const firstFocusable = autofocusElement ?? focusable[0] ?? container;
       firstFocusable.focus();
     };
 
@@ -115,7 +94,7 @@ export function useModalFocusTrap(
         return;
       }
 
-      const focusableElements = getFocusableElements(container);
+      const focusableElements = getTabbableElements(container);
       if (focusableElements.length === 0) {
         event.preventDefault();
         container.focus();
@@ -125,7 +104,7 @@ export function useModalFocusTrap(
       const firstFocusable = focusableElements[0];
       const lastFocusable = focusableElements[focusableElements.length - 1];
       const activeElement = document.activeElement;
-      const focusIsInside = activeElement instanceof Node && container.contains(activeElement);
+      const focusIsInside = activeElement instanceof HTMLElement && focusableElements.includes(activeElement);
 
       if (event.shiftKey) {
         if (!focusIsInside || activeElement === firstFocusable) {

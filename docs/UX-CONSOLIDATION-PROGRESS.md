@@ -28,8 +28,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 12 | Teletrabajo | integrada | [#646](https://github.com/josebasegura-JAS/TrAccion/pull/646) | `684f2191f8e7d7919e0ba722970d6bd8ce9758cb` |
 | 13 | Comité, Paritaria, Actas y Coordinación | integrada | [#647](https://github.com/josebasegura-JAS/TrAccion/pull/647) | `71079ec37341b4e5cce0c024c6cb67b7c36413c4` |
 | 14 | Actividades Externas y Especiales | integrada | [#648](https://github.com/josebasegura-JAS/TrAccion/pull/648) | `9f67526d2a25278b6a8c78ce0135d006e0636eac` |
-| 15 | Ajustes y módulos restantes | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/15-ajustes-resto) | — |
-| 16 | Accesibilidad y escalado | pendiente | — | — |
+| 15 | Ajustes y módulos restantes | integrada | [#649](https://github.com/josebasegura-JAS/TrAccion/pull/649) | `c4c58c8228ae573384c9530bee661b397531c0c0` |
+| 16 | Accesibilidad y escalado | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/16-accesibilidad-escalado) | — |
 | 17 | Eficiencia y coherencia | pendiente | — | — |
 | 18 | Auditoría final y regresión integral | pendiente | — | — |
 
@@ -152,3 +152,11 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Presupuestos: el ejercicio de comparación y ejecución es explícito y la selección se limita a ese ejercicio, sin recuperar un escenario elegido de otro año. El año se muestra también al registrar gasto real; eliminar gasto requiere confirmación. Sin cambios en fórmulas, datos ni exportaciones.
 - Ayuda Escolar: los indicadores y filtros comparten población de Plantilla no eliminada; se distingue documentación recibida de ausencia de documentación registrada, sin inferir derecho a la ayuda. La tabla incluye consulta de todas las personas. Se calcula el último registro por fecha y se evita repetir el recorrido de archivos por persona. Se mantiene la selección manual ante refrescos de Plantilla y se bloquean importación y archivado simultáneos. Sin cambios en identificación del remitente, archivos, registro ni aprendizaje de email.
 - Se priorizan estas incidencias comprobables; no se rediseñan módulos que ya disponen de patrones adecuados (Plantilla, Tareas y otros). Cinco pruebas de regresión añadidas para rutas, ejercicio y seguimiento documental. Revisión estática; pendientes GitHub Actions y prueba manual final. Siguiente: accesibilidad y escalado (16).
+- PR #649 integrada tras [validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48258183745).
+
+## 16 · Accesibilidad y escalado
+
+- Diálogos modernos y legacy comparten la identificación de controles tabulables, excluyendo ocultos, inhabilitados y tabindex negativos. Se respeta el orden de tabulación explícito, se mejora la asociación de etiquetas y se permite que el título y el cuerpo del modal se adapten al ancho disponible. Se conserva el comportamiento de Escape y los controles de cierre existentes.
+- DataTable: región de desplazamiento accesible por teclado, reordenación mediante Alt+flechas sobre cabeceras, retorno del foco a la columna movida y conservación de las acciones fijas y del redimensionado. No se modifican datos ni preferencias persistidas. Se evita repetir la acción de fila al mantener pulsada la tecla.
+- Navegación: estado expandido de grupos, Escape cierra el panel temporal devolviendo el foco, cierre explícito también desfija el panel. Desplazamiento vertical del menú y ancho limitado al viewport. Enlace para saltar al contenido principal. Buscadores y selectores admiten anchos menores; limpiar búsqueda respeta disabled/readOnly.
+- Se añaden cuatro casos unitarios y una prueba web a 1093×614 píxeles CSS (aproximación del portátil 1366×768 al 125 %), reforzando las regresiones de foco existentes. Revisión estática; pendientes GitHub Actions y verificación real en Windows al 100/125/150 %, sin afirmar conformidad WCAG ni equivalencia exacta del escalado de Windows. Siguiente: eficiencia, coherencia y simplificación (17).

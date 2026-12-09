@@ -15,3 +15,27 @@ test('muestra Inicio y permite consultar Plantilla sin SQLite compartida', async
   await expect(page.locator('#plantilla').getByText('Personas en plantilla', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
   expect(errors).toEqual([]);
 });
+
+
+test('navegación por teclado a escala equivalente a portátil al 125 %', async ({ page }) => {
+  // 1366x768 a 125 % equivale aproximadamente a 1093x614 píxeles CSS.
+  await page.setViewportSize({ width: 1093, height: 614 });
+  await page.goto('/');
+  await expect(page.getByRole('heading', { name: 'Dashboard RRLL' })).toBeVisible({ timeout: 20_000 });
+  const group = page.getByRole('button', { name: 'Personas', exact: true });
+  await group.focus();
+  await group.press('Enter');
+  await expect(group).toHaveAttribute('aria-expanded', 'true');
+  const nav = page.getByRole('navigation', { name: 'Opciones de Personas' });
+  await expect(nav).toBeVisible();
+  await nav.getByRole('button', { name: 'Plantilla', exact: true }).focus();
+  await page.keyboard.press('Escape');
+  await expect(nav).not.toBeVisible();
+  await expect(group).toBeFocused();
+  await expect(group).toHaveAttribute('aria-expanded', 'false');
+  await group.press('Enter');
+  await nav.getByRole('button', { name: 'Plantilla', exact: true }).press('Enter');
+  await expect(page.getByRole('heading', { name: 'Plantilla', exact: true })).toBeVisible({ timeout: 20_000 });
+  await expect(page.locator('#plantilla').getByText('Personas en plantilla', { exact: true }).first()).toBeVisible({ timeout: 20_000 });
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+});

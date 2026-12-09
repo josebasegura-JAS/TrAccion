@@ -230,6 +230,8 @@ export function DataTable<Row, ColumnId extends string>({
     previousUserSelect: string;
   } | null>(null);
 
+  const headerRefs = useRef(new Map<ColumnId, HTMLTableCellElement>());
+  const pendingColumnFocus = useRef<ColumnId | null>(null);
   const [draggedColumnId, setDraggedColumnId] = useState<ColumnId | null>(null);
   const [dragOverColumnId, setDragOverColumnId] = useState<ColumnId | null>(null);
 
@@ -237,6 +239,14 @@ export function DataTable<Row, ColumnId extends string>({
     () => applyColumnOrder(columns, columnOrder),
     [columns, columnOrder],
   );
+
+  useEffect(() => {
+    const id = pendingColumnFocus.current;
+    if (id !== null) {
+      pendingColumnFocus.current = null;
+      headerRefs.current.get(id)?.focus();
+    }
+  }, [columnOrder]);
 
   const visibleColumns = useMemo(
     () =>
@@ -275,7 +285,7 @@ export function DataTable<Row, ColumnId extends string>({
 
   useEffect(() => {
     const sentinel = sentinelRef.current;
-    if (!sentinel) {
+    if (!sentinel || typeof IntersectionObserver === 'undefined') {
       return undefined;
     }
 
@@ -390,6 +400,21 @@ export function DataTable<Row, ColumnId extends string>({
     onColumnOrderChange(nextOrder);
   };
 
+  const handleColumnMoveKey = (event: ReactKeyboardEvent<HTMLTableCellElement>, columnId: ColumnId) => {
+    if (event.target !== event.currentTarget || !event.altKey || !onColumnOrderChange) return;
+    if (event.key !== 'ArrowLeft' && event.key !== 'ArrowRight') return;
+    event.preventDefault();
+    event.stopPropagation();
+    const ids = orderedColumns.filter(isColumnReorderable).map(column => column.id);
+    const index = ids.indexOf(columnId);
+    const next = index + (event.key === 'ArrowLeft' ? -1 : 1);
+    if (index < 0 || next < 0 || next >= ids.length) return;
+    ids.splice(index, 1);
+    ids.splice(next, 0, columnId);
+    pendingColumnFocus.current = columnId;
+    onColumnOrderChange(ids);
+  };
+
   const handleColumnDragEnd = () => {
     setDraggedColumnId(null);
     setDragOverColumnId(null);
@@ -434,7 +459,7 @@ export function DataTable<Row, ColumnId extends string>({
   const handleRowKeyDown = (event: ReactKeyboardEvent<HTMLTableRowElement>, row: Row) => {
     // Las teclas de botones, enlaces o inputs dentro de la fila no deben activar
     // también la acción principal de la fila por propagación.
-    if (event.target !== event.currentTarget) return;
+    if (event.target !== event.currentTarget || event.repeat) return;
     if (event.key !== 'Enter' && event.key !== ' ') return;
     const handler = onRowClick ?? onRowDoubleClick;
     if (!handler) return;
@@ -445,7 +470,10 @@ export function DataTable<Row, ColumnId extends string>({
   return (
     <div className="space-y-2">
       <div
-        className={`relative ${heightClassName ?? ''} ${maxHeightClassName} overflow-auto rounded-xl border border-metro-border/80 bg-metro-surface/70`}
+        className={`relative min-w-0 max-w-full ${heightClassName ?? ''} ${maxHeightClassName} overflow-auto rounded-xl border border-metro-border/80 bg-metro-surface/70 focus-visible:outline focus-visible:outline-2 focus-visible:outline-metro-red`}
+        aria-label={`${ariaLabel}: desplazamiento`}
+        role="region"
+        tabIndex={0}
         ref={scrollContainerRef}
       >
         {onResetColumnWidths && (
@@ -492,11 +520,16 @@ export function DataTable<Row, ColumnId extends string>({
                 return (
                   <th
                     aria-sort={canSort ? ariaSort : undefined}
-                    className={`relative ${currentDensity.header} ${onResetColumnWidths && column === visibleColumns[visibleColumns.length - 1] ? 'pr-10' : ''} ${column.tone ? columnToneClasses[column.tone].header : ''} ${column.headerClassName ?? ''} ${
+                    aria-keyshortcuts={isReorderable ? 'Alt+ArrowLeft Alt+ArrowRight' : undefined}
+                    tabIndex={isReorderable ? 0 : undefined}
+                    title={isReorderable ? 'Alt + flechas izquierda/derecha para mover columna' : undefined}
+                    onKeyDown={isReorderable ? (event) => handleColumnMoveKey(event, column.id) : undefined}
+                    className={`relative focus-visible:outline focus-visible:outline-2 focus-visible:outline-offset-[-2px] focus-visible:outline-metro-red ${currentDensity.header} ${onResetColumnWidths && column === visibleColumns[visibleColumns.length - 1] ? 'pr-10' : ''} ${column.tone ? columnToneClasses[column.tone].header : ''} ${column.headerClassName ?? ''} ${
                       isDragging ? 'opacity-40' : ''
                     } ${isDragOver ? 'bg-metro-red/10' : ''} ${stickyActionClass}`}
                     draggable={isReorderable}
                     key={column.id}
+                    ref={(node) => { if (node) headerRefs.current.set(column.id, node); else headerRefs.current.delete(column.id); }}
                     onDragEnd={isReorderable ? handleColumnDragEnd : undefined}
                     onDragOver={
                       isReorderable ? (event) => handleColumnDragOver(event, column.id) : undefined
@@ -511,7 +544,7 @@ export function DataTable<Row, ColumnId extends string>({
                       <span
                         aria-hidden="true"
                         className="mr-1 inline-block cursor-grab align-middle text-metro-muted/60 active:cursor-grabbing"
-                        data-tip="Arrastrar para reordenar columna"
+                        data-tip="Arrastrar o enfocar cabecera y pulsar Alt + flechas para reordenar columna"
                       >
                         ⠿
                       </span>
@@ -639,8 +672,8 @@ export function DataTable<Row, ColumnId extends string>({
         {hasHiddenRows && <div aria-hidden="true" ref={sentinelRef} style={{ height: 1 }} />}
       </div>
       {hasHiddenRows && (
-        <div className="flex items-center justify-between rounded-xl border border-metro-border/70 bg-metro-panel/55 px-3 py-2 text-xs text-metro-muted">
-          <span>
+        <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-metro-border/70 bg-metro-panel/55 px-3 py-2 text-xs text-metro-muted">
+          <span role="status">
             Mostrando {visibleRows.length} de {sortedRows.length} registros.
           </span>
           <button
