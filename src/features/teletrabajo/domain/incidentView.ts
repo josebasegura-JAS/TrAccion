@@ -13,7 +13,9 @@ export type TeletrabajoIncidentFilter =
   | 'bloqueantes'
   | 'revisadasPendientes'
   | 'sinRevisar'
-  | 'listasAprobar';
+  | 'listasAprobar'
+  | 'porResolver'
+  | 'denegadasDesistidas';
 
 export interface TeletrabajoIncidentMeta {
   status: 'ok' | 'review' | 'blocked';
@@ -32,6 +34,8 @@ export const TELETRABAJO_INCIDENT_FILTER_LABELS: Record<
   revisadasPendientes: 'Revisadas pendientes',
   sinRevisar: 'Sin revisar',
   listasAprobar: 'Listas para aprobar',
+  porResolver: 'Por resolver',
+  denegadasDesistidas: 'Denegadas / desistidas',
 };
 
 export function getTeletrabajoIncidentMeta(
@@ -94,6 +98,9 @@ export function matchesIncidentFilter(
   if (!filter) {
     return true;
   }
+
+  if (filter === 'porResolver') return solicitud.estado === 'pendiente' || solicitud.estado === 'analizada';
+  if (filter === 'denegadasDesistidas') return solicitud.estado === 'denegada' || solicitud.estado === 'desistida';
 
   const meta = getTeletrabajoIncidentMeta(
     solicitud,
