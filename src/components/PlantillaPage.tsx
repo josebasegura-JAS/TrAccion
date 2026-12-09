@@ -15,6 +15,7 @@ import {
   type LucideIcon,
 } from 'lucide-react';
 import { useEffect, useDeferredValue, useMemo, useRef, useState } from 'react';
+import { useSessionViewState } from '../hooks/useSessionViewState';
 import { buildStableExportFilename, openWorkbookInExcel } from '../shared/export/tableExport';
 import { EmployeeEditor } from './EmployeeEditor';
 import { type ModuleHelpSection } from './ModuleHelp';
@@ -85,7 +86,7 @@ export function PlantillaPage() {
   const [pendingImportFile, setPendingImportFile] = useState<File | null>(null);
   const [importPreview, setImportPreview] = useState<EmployeeImportPreview | null>(null);
   const [currentPage, setCurrentPage] = useState(1);
-  const [pageSize, setPageSize] = useState(10);
+  const [pageSize, setPageSize] = useSessionViewState<number>('plantilla.pageSize', 10);
   const fileInputRef = useRef<HTMLInputElement>(null);
   useEffect(() => { load(); }, [load]);
   const deferredFilters = useDeferredValue(filters);
@@ -95,12 +96,14 @@ export function PlantillaPage() {
   const openEditor = (employee: Employee) => { selectEmployee(employee.empleado); setEditingEmployeeId(employee.empleado); setEditorMode('edit'); };
   const openCreateEditor = () => { setEditingEmployeeId(null); setEditorMode('create'); };
   const closeEditor = () => { setEditorMode(null); setEditingEmployeeId(null); };
-  const residencias = uniqueSorted(visibleEmployees.map((employee) => employee.residencia));
-  const niveles = uniqueSorted(visibleEmployees.map((employee) => employee.nivelRetributivo));
-  const direcciones = uniqueSorted(visibleEmployees.map((employee) => employee.direccionOrganizativa));
-  const puestosNomina = uniqueSorted(visibleEmployees.map((employee) => employee.puestoNomina));
-  const emptyPuestoEusCount = visibleEmployees.filter((employee) => !employee.puestoEus.trim()).length;
-  const employeeFilterLabel = buildFilterLabel([['Búsqueda', filters.search],['Residencia', filters.residencia],['Nivel retributivo', filters.nivelRetributivo],['Dirección', filters.direccionOrganizativa]]);
+  const { residencias, niveles, direcciones, puestosNomina, emptyPuestoEusCount } = useMemo(() => ({
+    residencias: uniqueSorted(visibleEmployees.map((employee) => employee.residencia)),
+    niveles: uniqueSorted(visibleEmployees.map((employee) => employee.nivelRetributivo)),
+    direcciones: uniqueSorted(visibleEmployees.map((employee) => employee.direccionOrganizativa)),
+    puestosNomina: uniqueSorted(visibleEmployees.map((employee) => employee.puestoNomina)),
+    emptyPuestoEusCount: visibleEmployees.filter((employee) => !employee.puestoEus.trim()).length,
+  }), [visibleEmployees]);
+  const employeeFilterLabel = buildFilterLabel([['Búsqueda', deferredFilters.search],['Residencia', deferredFilters.residencia],['Nivel retributivo', deferredFilters.nivelRetributivo],['Dirección', deferredFilters.direccionOrganizativa]]);
   const activeFilterChips: ActiveFilterChip[] = [
     filters.search.trim() ? { key: 'search', label: 'Búsqueda', value: filters.search.trim(), onClear: () => setFilter('search', '') } : null,
     filters.residencia ? { key: 'residencia', label: 'Residencia', value: filters.residencia, onClear: () => setFilter('residencia', '') } : null,
@@ -181,7 +184,7 @@ export function PlantillaPage() {
       <Toolbar
         filters={
           <>
-            <SearchField onChange={(event) => setFilter('search', event.target.value)} onClear={() => setFilter('search', '')} placeholder="Buscar por empleado, nombre o correo..." value={filters.search} wrapperClassName="min-w-[300px] flex-1" />
+            <SearchField onChange={(event) => setFilter('search', event.target.value)} onClear={() => setFilter('search', '')} placeholder="Buscar por empleado, nombre o correo..." value={filters.search} wrapperClassName="min-w-0 flex-1" />
             <FilterSelect allLabel="Todas las residencias" aria-label="Filtrar plantilla por residencia" onChange={(event) => setFilter('residencia', event.target.value)} options={residencias} value={filters.residencia} wrapperClassName="w-[190px]" />
             <FilterSelect allLabel="Todos los niveles" aria-label="Filtrar plantilla por nivel retributivo" onChange={(event) => setFilter('nivelRetributivo', event.target.value)} options={niveles} value={filters.nivelRetributivo} wrapperClassName="w-[180px]" />
             <FilterSelect allLabel="Todas las direcciones" aria-label="Filtrar plantilla por dirección" onChange={(event) => setFilter('direccionOrganizativa', event.target.value)} options={direcciones} value={filters.direccionOrganizativa} wrapperClassName="w-[190px]" />
@@ -199,7 +202,6 @@ export function PlantillaPage() {
       />
       <div className="flex flex-wrap items-center justify-between gap-2 rounded-xl border border-sky-300/10 bg-[#0e2239]/70 px-3 py-2 text-[11px] shadow-sm shadow-slate-950/15">
         <div className="flex min-w-0 items-center gap-2 text-slate-300"><Building2 className="shrink-0 text-sky-300" size={15} /><span className="font-bold text-slate-200">Dónde obtener el Excel:</span><span className="truncate text-slate-400">Lanzador → Expediente Personal → Consultas Generales → Datos personales</span></div>
-        {activeFilterChips.length > 0 && <button className="inline-flex items-center gap-1 rounded-lg border border-metro-border bg-metro-panel px-2.5 py-1 text-[10px] font-bold text-metro-muted hover:border-metro-red hover:text-metro-text" onClick={clearActiveFilters} type="button"><RotateCcw size={12} /> Limpiar filtros</button>}
       </div>
       {importMessage && <div className={importMessageIsError ? 'rounded-xl border border-metro-red/40 bg-metro-red/10 px-3 py-2 text-sm font-semibold text-red-200' : 'rounded-xl border border-metro-success/30 bg-metro-success/10 px-3 py-2 text-sm font-semibold text-emerald-200'}>{importMessage}</div>}
       {activeFilterChips.length > 0 && <ActiveFilterChips filters={activeFilterChips} onClearAll={clearActiveFilters} />}

@@ -73,8 +73,9 @@ export function GlobalBusyIndicator() {
       }, SLOW_SAVE_MS);
     };
 
+    let subscribing = true;
     const unsubscribe = subscribeToPersistenceFeedback((feedback) => {
-      if (isPersistenceFeedbackSilent(feedback)) return;
+      if (isPersistenceFeedbackSilent(feedback) || (subscribing && feedback.kind === 'saved')) return;
 
       const key = feedbackOperationKey(feedback);
       // Una operación distinta no puede ocultar un fallo antes de que el
@@ -153,6 +154,7 @@ export function GlobalBusyIndicator() {
       setState({ kind: 'saved', message: 'Guardado', slow: false });
       completionTimeoutRef.current = window.setTimeout(() => setState(null), SAVED_VISIBLE_MS);
     });
+    subscribing = false;
 
     return () => {
       clearSlowTimeout();

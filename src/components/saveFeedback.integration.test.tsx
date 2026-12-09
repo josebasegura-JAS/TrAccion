@@ -61,6 +61,15 @@ describe('feedback de guardado compartido', () => {
     expect(screen.getByText('Guardado')).toBeInTheDocument();
   });
 
+  it('el indicador global no repite éxitos históricos, pero sí muestra un resultado nuevo', () => {
+    emit('saved', 'plantilla');
+    render(<GlobalBusyIndicator />);
+    expect(screen.queryByText('Guardado')).not.toBeInTheDocument();
+    emit('saving', 'plantilla');
+    emit('saved', 'plantilla');
+    expect(screen.getByText('Guardado')).toBeInTheDocument();
+  });
+
   it('solo confirma al finalizar los guardados solapados observados y no duplica el éxito global', () => {
     render(<><InlineSaveFeedback /><GlobalBusyIndicator /></>);
     emit('saving', 'a');

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useState } from 'react';
+import { useSessionViewState } from '../../../hooks/useSessionViewState';
 import { Eye, RefreshCw, FileSpreadsheet, Mail, Plus, Printer } from 'lucide-react';
 import { useAppDialog } from '../../../hooks/useAppDialog';
 import type { ModuleHelpSection } from '../../../components/ModuleHelp';
@@ -81,8 +82,8 @@ export function ActividadesExternasPage() {
   const [paid, setPaid] = useState(false);
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState('');
-  const [statusFilter, setStatusFilter] = useState<ActivityQueueFilter>('porTramitar');
-  const [yearFilter, setYearFilter] = useState('todos');
+  const [statusFilter, setStatusFilter] = useSessionViewState<ActivityQueueFilter>('actividades.status', 'porTramitar');
+  const [yearFilter, setYearFilter] = useSessionViewState<string>('actividades.year', 'todos');
   const [selectedRecordId, setSelectedRecordId] = useState<string | null>(null);
   const [message, setMessage] = useState('');
   const [outlookStatus, setOutlookStatus] = useState<{ recordId: string; text: string } | null>(null);
@@ -189,7 +190,8 @@ export function ActividadesExternasPage() {
       <Toolbar filters={<>
         <SearchField aria-label="Buscar solicitudes" value={filter} onChange={(event) => setFilter(event.target.value)} onClear={() => setFilter('')} placeholder="Número, nombre o actividad" />
         <FilterSelect aria-label="Filtrar estado" value={statusFilter} onChange={(event) => setStatusFilter(event.target.value as ActivityQueueFilter)} wrapperClassName="w-60" options={queueOptions.map((option) => ({ ...option, label: `${option.label} (${matchingRecords.filter((item) => matchesActivityQueue(item, option.value)).length})` }))} />
-        <FilterSelect aria-label="Filtrar año" value={yearFilter} onChange={(event) => setYearFilter(event.target.value)} wrapperClassName="w-32" options={[{ value: 'todos', label: 'Todos los años' }, ...years]} />
+        <FilterSelect aria-label="Filtrar año" value={yearFilter} onChange={(event) => setYearFilter(event.target.value)} wrapperClassName="w-32" options={[{ value: 'todos', label: 'Todos los años' }, ...Array.from(new Set([...(yearFilter === 'todos' ? [] : [yearFilter]), ...years])).sort().reverse()]} />
+        {(filter || statusFilter !== 'porTramitar' || yearFilter !== 'todos') && <ActionButton variant="secondary" onClick={() => { setFilter(''); setStatusFilter('porTramitar'); setYearFilter('todos'); }}>Restablecer bandeja</ActionButton>}
       </>} actions={<>
         <ActionButton icon={RefreshCw} variant="secondary" disabled={busy} onClick={() => load()}>Recargar</ActionButton>
         <ActionButton icon={FileSpreadsheet} variant="secondary" disabled={busy} onClick={() => void act(async () => { const warning = await syncActividadesExternasExcelBackup(useActividadesExternasStore.getState().records, true); return { ok: !warning, message: warning || 'Excel espejo actualizado.' }; })}>Actualizar Excel</ActionButton>

@@ -1,5 +1,6 @@
 import { FileCheck2, FolderOpen, Inbox, Paperclip, UsersRound, type LucideIcon } from 'lucide-react';
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { useSessionViewState } from '../../../hooks/useSessionViewState';
 import { useConfiguracionStore } from '../../configuracion/store/useConfiguracionStore';
 import { useEmployeeStore } from '../../plantilla/store/useEmployeeStore';
 import {
@@ -51,7 +52,7 @@ export function AyudaEscolarPage() {
   const [isBusy, setIsBusy] = useState(false);
   const [isDropActive, setIsDropActive] = useState(false);
   const [query, setQuery] = useState('');
-  const [trackingFilter, setTrackingFilter] = useState<SchoolHelpFilter>('received');
+  const [trackingFilter, setTrackingFilter] = useSessionViewState<SchoolHelpFilter>('ayudaEscolar.tracking', 'received');
   const busyRef = useRef(false);
   const inputRef = useRef<HTMLInputElement | null>(null);
   const { preferences: tablePreferences, setSort: setTableSort, setColumnWidth, setColumnOrder, resetColumnWidths } = useTableViewPreferences<SchoolHelpColumnId>({
