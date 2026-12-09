@@ -285,8 +285,13 @@ export function SessionManagementPage({
       return;
     }
 
+    setSessionSearch('');
     setOpenPanel(targetSession.status === 'closed' ? 'history' : 'open');
     setExpandedSessionId(targetSession.id);
+    if (targetSession.status === 'closed') {
+      const year = groupClosedSessionsByYear([targetSession])[0]?.year;
+      if (year) setOpenHistoryYears((current) => ({ ...current, [year]: true }));
+    }
     processedNavigationNonceRef.current = navigationNonce;
   }, [hasLoadedHistoricalSessions, initialSessionId, loadHistoricalSessions, navigationNonce, sessions]);
 
@@ -1074,6 +1079,7 @@ export function SessionManagementPage({
                       <HistoricSessionCard
                         config={config}
                         key={session.id}
+                        highlighted={expandedSessionId === session.id}
                         onEdit={canEditSessions ? openEditModal : undefined}
                         onConfirm={confirm}
                         onRemove={handleRemoveSession}
