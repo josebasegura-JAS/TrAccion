@@ -50,7 +50,7 @@ const ESPECIALES_HELP_SECTIONS: ModuleHelpSection[] = [
     title: 'Destinatarios y borrador',
     items: [
       'Los destinatarios se guardan como libreta reutilizable, cada uno marcado como "Para" o "CC".',
-      'Antes de abrir Outlook se puede previsualizar el cuerpo HTML del correo tal y como se enviará.',
+      'Antes de abrir Outlook revisa el asunto, los destinatarios Para/CC y el cuerpo HTML. Si editas el cuerpo a mano, los cambios en los datos del servicio no lo regeneran automáticamente.',
       '"Limpiar formulario" vacía los datos del servicio introducidos, sin tocar la libreta de destinatarios guardada.',
     ],
   },
@@ -141,6 +141,8 @@ export function EspecialesPage() {
   );
   const [isDropActive, setIsDropActive] = useState(false);
   const [isGeneratingDraft, setIsGeneratingDraft] = useState(false);
+  const [isImportingMessage, setIsImportingMessage] = useState(false);
+  const importVersionRef = useRef(0);
   const [hasOutlookApi, setHasOutlookApi] = useState(() => Boolean(getOutlookDraftApi()));
   const fileInputRef = useRef<HTMLInputElement | null>(null);
   const previewRef = useRef<HTMLDivElement | null>(null);
@@ -182,6 +184,7 @@ export function EspecialesPage() {
   const previewHtml = hasEditedPreview ? editedPreviewHtml : generatedPreviewHtml;
   const subject = useMemo(() => buildEspecialesSubject(serviceDraft), [serviceDraft]);
   const draftUnavailableReason = useMemo(() => {
+    if (isImportingMessage) return 'la importación del mensaje está en curso';
     if (!recipientGroups.to.length) {
       return 'falta al menos un destinatario válido en Para';
     }
@@ -192,7 +195,7 @@ export function EspecialesPage() {
       return 'falta API Outlook';
     }
     return '';
-  }, [hasOutlookApi, recipientGroups.to.length, serviceDraft.evento]);
+  }, [hasOutlookApi, isImportingMessage, recipientGroups.to.length, serviceDraft.evento]);
 
   const setField = (field: keyof EspecialServiceDraft, value: string) => {
     setServiceDraft((current) => ({ ...current, [field]: value }));
@@ -213,6 +216,9 @@ export function EspecialesPage() {
   };
 
   const resetForm = () => {
+    importVersionRef.current += 1;
+    setIsImportingMessage(false);
+    if (fileInputRef.current) fileInputRef.current.value = '';
     setServiceDraft(EMPTY_ESPECIAL_SERVICE_DRAFT);
     setMessageFile(null);
     setMsgStatus('');
@@ -302,43 +308,58 @@ export function EspecialesPage() {
       return;
     }
 
-    const parsed = await parseOutlookMsg(file);
-    if (!parsed.ok || !parsed.data) {
-      setMsgStatus(parsed.message || 'No se ha podido interpretar el mensaje.');
-      setMsgStatusIsError(true);
-      return;
-    }
+    const version = ++importVersionRef.current;
+    setIsImportingMessage(true);
+    setMsgStatus('Importando mensaje…');
+    setMsgStatusIsError(false);
+    try {
+      const parsed = await parseOutlookMsg(file);
+      if (version !== importVersionRef.current) return;
+      if (!parsed.ok || !parsed.data) {
+        setMsgStatus(parsed.message || 'No se ha podido interpretar el mensaje.');
+        setMsgStatusIsError(true);
+        return;
+      }
 
-    const data = parsed.data;
-    const year = detectYearFromText(`${data.subject} ${data.fecha}`);
-    setHasEditedPreview(false);
-    setServiceDraft((current) => ({
-      ...current,
-      evento: data.evento || data.subject || current.evento,
-      fecha: data.fecha || current.fecha,
-      hora: normalizeTimeInput(data.hora) || current.hora,
-      enlace: data.intranetParagraph || data.intranetName || data.enlace || current.enlace,
-      ruta: data.ruta || buildTurnosPath(year) || current.ruta,
-      msgSubject: data.subject || current.msgSubject,
-    }));
+      const data = parsed.data;
+      const year = detectYearFromText(`${data.subject} ${data.fecha}`);
+      setHasEditedPreview(false);
+      setServiceDraft((current) => ({
+        ...current,
+        evento: data.evento || data.subject || current.evento,
+        fecha: data.fecha || current.fecha,
+        hora: normalizeTimeInput(data.hora) || current.hora,
+        enlace: data.intranetParagraph || data.intranetName || data.enlace || current.enlace,
+        ruta: data.ruta || buildTurnosPath(year) || current.ruta,
+        msgSubject: data.subject || current.msgSubject,
+      }));
 
-    if (parsed.hasMainData) {
-      setMsgStatus('Mensaje importado correctamente');
-      setMsgStatusIsError(false);
-    } else if (parsed.partial) {
-      setMsgStatus(
-        'Mensaje importado parcialmente. Revisa los campos antes de generar el borrador.',
-      );
+      if (parsed.hasMainData) {
+        setMsgStatus('Mensaje importado correctamente');
+        setMsgStatusIsError(false);
+      } else if (parsed.partial) {
+        setMsgStatus(
+          'Mensaje importado parcialmente. Revisa los campos antes de generar el borrador.',
+        );
+        setMsgStatusIsError(true);
+      } else {
+        setMsgStatus('No se ha podido interpretar el mensaje.');
+        setMsgStatusIsError(true);
+      }
+    } catch (error) {
+      if (version !== importVersionRef.current) return;
+      setMsgStatus(error instanceof Error ? error.message : 'No se ha podido interpretar el mensaje.');
       setMsgStatusIsError(true);
-    } else {
-      setMsgStatus('No se ha podido interpretar el mensaje.');
-      setMsgStatusIsError(true);
+    } finally {
+      if (version === importVersionRef.current) setIsImportingMessage(false);
     }
   };
 
   const handleSelectedFile = (file: File | null) => {
     setMessageFile(file);
     if (!file) {
+      importVersionRef.current += 1;
+      setIsImportingMessage(false);
       setMsgStatus('');
       setMsgStatusIsError(false);
       return;
@@ -379,7 +400,7 @@ export function EspecialesPage() {
       if (!result?.ok) {
         throw new Error(result?.message || 'Outlook no disponible');
       }
-      setOutlookStatus('Borrador abierto en Outlook');
+      setOutlookStatus('Borrador abierto en Outlook. El correo no se ha enviado.');
       setOutlookStatusTone('success');
     } catch (error) {
       setOutlookStatus(
@@ -414,6 +435,7 @@ export function EspecialesPage() {
               icon={RotateCcw}
               iconOnly={false}
               onClick={resetForm}
+              disabled={isGeneratingDraft}
               size="sm"
             >
               Limpiar formulario
@@ -476,22 +498,20 @@ export function EspecialesPage() {
                 iconOnly={false}
                 onClick={() => fileInputRef.current?.click()}
               >
-                Seleccionar mensaje
+                Seleccionar mensaje (.msg)
               </ActionButton>
-              <ActionButton variant="save" iconOnly={false} onClick={() => void importMessage()}>
-                Importar mensaje
-              </ActionButton>
+              {messageFile && msgStatusIsError && <ActionButton variant="secondary" disabled={isImportingMessage} onClick={() => void importMessage()}>Reintentar importación</ActionButton>}
             </div>
           </div>
           <input
             ref={fileInputRef}
             accept=".msg"
             className="hidden"
-            onChange={(event) => handleSelectedFile(event.target.files?.[0] ?? null)}
+            onChange={(event) => { handleSelectedFile(event.target.files?.[0] ?? null); event.target.value = ''; }}
             type="file"
           />
           {(messageFile || msgStatus) && (
-            <div className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
+            <div role="status" aria-live="polite" className="mt-3 flex flex-wrap items-center gap-2 text-xs font-semibold">
               {messageFile ? (
                 <span className="rounded-full border border-sky-400/20 bg-sky-500/10 px-3 py-1 text-sky-100">
                   Archivo: {messageFile.name}
@@ -500,7 +520,9 @@ export function EspecialesPage() {
               {msgStatus ? (
                 <span
                   className={`rounded-full border px-3 py-1 ${
-                    msgStatusIsError
+                    isImportingMessage
+                      ? 'border-metro-border text-metro-muted'
+                      : msgStatusIsError
                       ? 'border-red-400/30 bg-red-500/10 text-red-200'
                       : 'border-emerald-400/25 bg-emerald-500/10 text-emerald-200'
                   }`}
@@ -512,7 +534,7 @@ export function EspecialesPage() {
           )}
         </div>
 
-        <div className="grid gap-4 xl:grid-cols-[minmax(0,1.08fr)_minmax(400px,0.92fr)] xl:items-start">
+        <div className="grid gap-4 xl:grid-cols-[minmax(0,1fr)_minmax(0,1fr)] xl:items-start">
           <div className="min-w-0 space-y-4">
             <div className="rounded-[1.2rem] border border-metro-border/80 bg-metro-panel/45 p-4 shadow-[inset_0_1px_0_rgba(255,255,255,0.03)]">
               <div className="mb-4 flex flex-wrap items-center justify-between gap-3">
@@ -608,7 +630,7 @@ export function EspecialesPage() {
                 </div>
               </div>
 
-              <div className="grid gap-3 xl:grid-cols-3">
+              <div className="grid gap-3 2xl:grid-cols-2">
                 <RecipientTable
                   items={sortRecipients(recipientGroups.to)}
                   onDelete={deleteRecipient}
@@ -622,7 +644,7 @@ export function EspecialesPage() {
                   title="Con copia (CC)"
                 />
 
-                <div className="rounded-xl border border-metro-border/80 bg-metro-surface/45 p-3">
+                <div className="rounded-xl border border-metro-border/80 bg-metro-surface/45 p-3 2xl:col-span-2">
                   <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
                     <div>
                       <h4 className="text-sm font-bold text-metro-text">Destinatario</h4>
@@ -688,7 +710,7 @@ export function EspecialesPage() {
             </div>
 
             {outlookStatus && (
-              <p
+              <p role="status" aria-live="polite"
                 className={`rounded-xl border px-3 py-2 text-xs font-semibold ${
                   outlookStatusTone === 'success'
                     ? 'border-emerald-400/30 bg-emerald-500/10 text-emerald-200'
@@ -710,7 +732,7 @@ export function EspecialesPage() {
                     <Eye size={18} />
                   </div>
                   <div>
-                    <h3 className="text-base font-bold text-metro-text">Preview del correo</h3>
+                    <h3 className="text-base font-bold text-metro-text">Vista previa del correo</h3>
                     <p className="text-xs font-semibold text-metro-muted">Asunto: {subject}</p>
                   </div>
                 </div>
@@ -721,10 +743,15 @@ export function EspecialesPage() {
                   onClick={resetPreview}
                   size="sm"
                 >
-                  Regenerar preview
+                  Regenerar vista previa
                 </ActionButton>
               </div>
 
+              <dl className="mb-3 space-y-1 rounded-xl border border-metro-border bg-metro-surface px-3 py-2 text-xs">
+                <div className="flex items-start gap-2"><dt className="w-10 shrink-0 font-bold text-metro-text">Para</dt><dd className="min-w-0 break-all text-metro-muted">{recipientGroups.to.map((recipient) => recipient.email).join('; ') || 'Sin destinatarios'}</dd></div>
+                <div className="flex items-start gap-2"><dt className="w-10 shrink-0 font-bold text-metro-text">CC</dt><dd className="min-w-0 break-all text-metro-muted">{recipientGroups.cc.map((recipient) => recipient.email).join('; ') || 'Sin copia'}</dd></div>
+              </dl>
+              {hasEditedPreview && <p className="mb-3 text-xs text-amber-200">Has editado el cuerpo del correo manualmente. Los cambios en los datos del servicio no regeneran ese texto; revisa el contenido o regenera la vista previa.</p>}
               {draftUnavailableReason && (
                 <p className="mb-3 rounded-xl border border-amber-400/30 bg-amber-500/10 px-3 py-2 text-xs font-semibold text-amber-200">
                   No disponible: {draftUnavailableReason}.
@@ -734,7 +761,7 @@ export function EspecialesPage() {
               <div
                 ref={previewRef}
                 aria-label="Editor del cuerpo del correo"
-                className="min-h-[540px] rounded-xl border border-metro-border bg-metro-surface p-4 text-sm leading-relaxed text-metro-text outline-none focus:border-metro-red [&_p]:mb-3 [&_p]:leading-relaxed [&_strong]:font-bold xl:max-h-[760px] xl:overflow-auto"
+                className="min-h-[320px] rounded-xl border border-metro-border bg-metro-surface p-4 text-sm leading-relaxed text-metro-text outline-none focus:border-metro-red [&_p]:mb-3 [&_p]:leading-relaxed [&_strong]:font-bold xl:max-h-[760px] xl:overflow-auto"
                 contentEditable
                 onInput={updatePreviewHtml}
                 role="textbox"
@@ -797,8 +824,8 @@ function RecipientTable({
                   <td className="truncate px-3 py-2 text-metro-muted">{item.email}</td>
                   <td className="px-3 py-2">
                     <div className="flex justify-end gap-1">
-                      <ActionButton size="sm" variant="edit" onClick={() => onEdit(item)} iconOnly />
-                      <ActionButton size="sm" variant="delete" onClick={() => onDelete(item.id)} iconOnly />
+                      <ActionButton size="sm" variant="edit" title={`Editar destinatario ${item.name}`} onClick={() => onEdit(item)} iconOnly />
+                      <ActionButton size="sm" variant="delete" title={`Eliminar destinatario ${item.name}`} onClick={() => onDelete(item.id)} iconOnly />
                     </div>
                   </td>
                 </tr>

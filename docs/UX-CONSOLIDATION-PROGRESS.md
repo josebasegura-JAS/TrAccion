@@ -26,8 +26,8 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 | 10 | Ticket Restaurante · gestión por excepciones y pedido | integrada | [#643](https://github.com/josebasegura-JAS/TrAccion/pull/643) | `e2b533b86f24699413d97ad599ac18ad304f8f7c` |
 | 11 | Lotería | integrada | [#644](https://github.com/josebasegura-JAS/TrAccion/pull/644) | `55d52564d21950490a615f2d30376f73635f190d` |
 | 12 | Teletrabajo | integrada | [#646](https://github.com/josebasegura-JAS/TrAccion/pull/646) | `684f2191f8e7d7919e0ba722970d6bd8ce9758cb` |
-| 13 | Comité, Paritaria, Actas y Coordinación | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/13-continuidad-operativa) | — |
-| 14 | Actividades Externas y Especiales | pendiente | — | — |
+| 13 | Comité, Paritaria, Actas y Coordinación | integrada | [#647](https://github.com/josebasegura-JAS/TrAccion/pull/647) | `71079ec37341b4e5cce0c024c6cb67b7c36413c4` |
+| 14 | Actividades Externas y Especiales | validando | [rama de trabajo](https://github.com/josebasegura-JAS/TrAccion/tree/ux/14-actividades-especiales) | — |
 | 15 | Ajustes y módulos restantes | pendiente | — | — |
 | 16 | Accesibilidad y escalado | pendiente | — | — |
 | 17 | Eficiencia y coherencia | pendiente | — | — |
@@ -137,3 +137,10 @@ En Cloud Linux pasaron TypeScript, ESLint, build, Playwright web (1 prueba) y El
 - Desde un punto de Coordinación se abre su tarea de referencia y se conserva la reunión y el punto para regresar. Si la tarea no está en el conjunto activo, se solicita la carga histórica existente una vez por navegación. El guion con cambios pendientes participa en la protección global y en la confirmación al volver al listado. Se bloquea sustituir una reunión con cambios pendientes por otra mediante navegación directa.
 - Los textos de Actas distinguen preparar el correo de enviarlo desde Outlook. Se conserva el comportamiento vigente del plazo de alegaciones y sus transiciones.
 - Tres casos de regresión añadidos para referencias exactas, consulta histórica y destino de retorno. Revisión estática; pendientes GitHub Actions y verificación manual de navegación completa y borradores. Sin cambios en cierres, reglas de negocio, formatos ni motor SQLite. Siguiente: Actividades Externas y Especiales (14).
+- PR #647 integrada tras [validación integral aprobada](https://github.com/josebasegura-JAS/TrAccion/actions/runs/48252065749).
+
+## 14 · Actividades Externas y Especiales
+
+- Actividades Externas: bandeja única con DataTable, búsqueda sin distinguir tildes, filtros de trámite/año y contadores del conjunto coincidente. La vista inicial incluye solicitudes por resolver y resoluciones sin comunicar, incluso las rechazadas o denegadas. Se conserva el detalle al cambiar de estado y se indica si queda fuera del filtro. Las acciones de edición y eliminación están en el detalle. Excel espejo sigue usando todas las solicitudes; la impresión representa la vista.
+- Especiales: seleccionar o arrastrar .msg importa automáticamente, con reintento explícito ante fallo/resultado parcial. Se impide preparar Outlook mientras se importa; una respuesta anterior no puede sustituir la última selección o restaurar datos después de limpiar. La vista previa muestra destinatarios efectivos Para/CC y avisa cuando el cuerpo se ha editado manualmente. Se conserva el HTML, el asunto, la API de Outlook y las operaciones de libreta. El mensaje de éxito no equivale a envío.
+- Revisión estática y pruebas de regresión añadidas para filtros y operaciones asíncronas. Pendientes GitHub Actions y verificación manual final en Windows. No se modifican las transiciones administrativas, formatos de exportación, persistencia ni motor SQLite. Siguiente: Ajustes y módulos restantes (15).
