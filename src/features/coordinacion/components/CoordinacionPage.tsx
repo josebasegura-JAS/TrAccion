@@ -111,12 +111,16 @@ export function CoordinacionPage({ initialMeetingId = null, initialPointId, navi
     const target = meetings.find((meeting) => meeting.id === initialMeetingId);
     if (!target) return;
     processedNavigationNonceRef.current = navigationNonce;
+    if (selectedId !== target.id && (dirtyPointIdsRef.current.size > 0 || isSavingMeeting)) {
+      setStatus('Guarda o descarta primero los cambios del guion actual antes de abrir otra reunión.');
+      return;
+    }
     setArea(target.area);
     setSelectedId(target.id);
     const pointExists = initialPointId && target.points.some((point) => point.id === initialPointId);
     setActivePointId(pointExists ? initialPointId : target.points[0]?.id ?? null);
     if (initialPointId && !pointExists) setStatus('El punto de origen ya no existe. Se ha abierto la reunión correspondiente.');
-  }, [initialMeetingId, initialPointId, meetings, navigationNonce]);
+  }, [initialMeetingId, initialPointId, isSavingMeeting, meetings, navigationNonce, selectedId]);
 
   const activeTasks = useMemo(() => tasks.filter(isActiveTask).sort((a, b) => a.titulo.localeCompare(b.titulo, 'es')), [tasks]);
   const directionAutoTaskCount = useMemo(() => directionMeetingTasks(activeTasks, markedTaskIds).length, [activeTasks, markedTaskIds]);
