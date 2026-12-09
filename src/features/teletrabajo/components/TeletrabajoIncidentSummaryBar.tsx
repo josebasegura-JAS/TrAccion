@@ -2,6 +2,8 @@ import type { TeletrabajoIncidentFilter } from '../domain/incidentView';
 
 interface TeletrabajoIncidentStats {
   total: number;
+  unresolved: number;
+  deniedOrWithdrawn: number;
   notReviewed: number;
   reviewedPending: number;
   conflicts: number;
@@ -16,6 +18,8 @@ const FILTER_ITEMS: Array<{
   className: string;
 }> = [
   { key: '', label: 'Todas', stat: 'total', className: 'border-metro-border text-metro-text' },
+  { key: 'porResolver', label: 'Por resolver', stat: 'unresolved', className: 'border-amber-400/40 text-amber-100' },
+  { key: 'denegadasDesistidas', label: 'Denegadas / desistidas', stat: 'deniedOrWithdrawn', className: 'border-metro-border text-metro-muted' },
   { key: 'sinRevisar', label: 'Sin revisar', stat: 'notReviewed', className: 'border-amber-400/40 text-amber-100' },
   { key: 'revisadasPendientes', label: 'Revisadas pendientes', stat: 'reviewedPending', className: 'border-amber-400/40 text-amber-100' },
   { key: 'conflictos', label: 'Con incidencias', stat: 'conflicts', className: 'border-amber-400/40 text-amber-100' },
@@ -33,7 +37,7 @@ export function TeletrabajoIncidentSummaryBar({
   stats: TeletrabajoIncidentStats;
 }) {
   return (
-    <div className="mb-3 flex flex-nowrap gap-1.5 overflow-x-auto">
+    <div className="mb-3 flex flex-wrap gap-1.5" role="group" aria-label="Revisión de solicitudes">
       {FILTER_ITEMS.map((item) => {
         const isActive = activeFilter === item.key;
         return (
@@ -42,6 +46,7 @@ export function TeletrabajoIncidentSummaryBar({
               isActive ? 'ring-2 ring-metro-red/60' : ''
             }`}
             key={item.label}
+            aria-pressed={isActive}
             onClick={() => onChange(item.key)}
             type="button"
           >
