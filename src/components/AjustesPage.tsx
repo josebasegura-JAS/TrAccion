@@ -22,6 +22,8 @@ import { DataIntegrityAuditSection } from './ajustes/DataIntegrityAuditSection';
 import { measurePerformance } from '../services/performanceMetrics';
 import { runBackgroundActivity } from '../services/backgroundActivity';
 import { FloatingSaveAction } from './ui/FloatingSaveAction';
+import { ActionButton } from './ui/ActionButton';
+import { setEditorDirty, unregisterDirtyEditor } from '../services/dirtyEditors';
 
 type RouteDraft = {
   rutaPlantillaTeletrabajo: string;
@@ -285,7 +287,8 @@ export function AjustesPage() {
     rutaAyudaEscolar,
   ]);
 
-  const [routes, setRoutes] = useState<RouteDraft>(() => currentRoutes());
+  const [routeEdits, setRouteEdits] = useState<Partial<Record<RouteKey, { value: string; original: string }>>>({});
+  const savingRoutesRef = useRef(false);
   const [status, setStatus] = useState('');
   const [savingRoutes, setSavingRoutes] = useState(false);
   const [generatingTasksExcel, setGeneratingTasksExcel] = useState(false);
@@ -592,17 +595,29 @@ export function AjustesPage() {
           ? 'Error de conexión'
           : 'No inicializada';
 
-  const routesDirty = useMemo(
-    () => (Object.keys(routes) as RouteKey[]).some((key) => routes[key] !== watchedRoutes[key]),
-    [routes, watchedRoutes],
-  );
+  const routes = useMemo<RouteDraft>(() => {
+    const merged = { ...watchedRoutes };
+    for (const key of Object.keys(routeEdits) as RouteKey[]) {
+      const edit = routeEdits[key];
+      if (edit) merged[key] = edit.value;
+    }
+    return merged;
+  }, [routeEdits, watchedRoutes]);
+  const routesDirty = (Object.keys(routeEdits) as RouteKey[]).some((key) => routes[key] !== watchedRoutes[key]);
 
   useEffect(() => {
-    if (!routesDirty) setRoutes(watchedRoutes);
-  }, [routesDirty, watchedRoutes]);
+    setEditorDirty('ajustes:rutas', routesDirty, { recoverableOnNavigation: false });
+    return () => unregisterDirtyEditor('ajustes:rutas');
+  }, [routesDirty]);
 
   const setRoute = (key: RouteKey, value: string) => {
-    setRoutes((current) => ({ ...current, [key]: value }));
+    if (savingRoutesRef.current) return;
+    setRouteEdits((current) => {
+      const next = { ...current };
+      if (value === watchedRoutes[key]) delete next[key];
+      else next[key] = { value, original: current[key]?.original ?? watchedRoutes[key] };
+      return next;
+    });
     setStatus('');
   };
 
@@ -648,6 +663,8 @@ export function AjustesPage() {
   };
 
   const handleSaveRoutes = async () => {
+    if (!routesDirty || savingRoutesRef.current) return;
+    savingRoutesRef.current = true;
     setSavingRoutes(true);
     setStatus('');
     try {
@@ -656,16 +673,30 @@ export function AjustesPage() {
         setStatus('No se han guardado las rutas: la base de datos compartida no está activa. Corrige primero la ruta de Base de datos para garantizar que el cambio llegue a todos los usuarios.');
         return;
       }
+      const latest = currentRoutes();
+      for (const key of Object.keys(routeEdits) as RouteKey[]) {
+        const edit = routeEdits[key];
+        if (!edit) continue;
+        if (latest[key] !== edit.original && latest[key] !== edit.value) {
+          setStatus('Conflicto: otra actualización ha cambiado una ruta que estás editando. Descarta los cambios y revisa la configuración compartida antes de volver a editar.');
+          return;
+        }
+        latest[key] = edit.value;
+      }
       for (const field of TEMPLATE_FIELDS) {
-        const value = routes[field.key].trim();
+        const value = latest[field.key].trim();
         if (value && !isDocxPath(value)) {
           setStatus(`${field.label}: la plantilla debe ser un archivo DOCX.`);
           return;
         }
       }
-      const result = await saveRutasCompartidas(routes);
+      const result = await saveRutasCompartidas(latest);
+      if (result.ok) setRouteEdits({});
       setStatus(result.ok ? 'Rutas compartidas guardadas para todos los usuarios.' : result.message);
+    } catch (error) {
+      setStatus(error instanceof Error ? error.message : 'No se han podido guardar las rutas.');
     } finally {
+      savingRoutesRef.current = false;
       setSavingRoutes(false);
     }
   };
@@ -710,6 +741,8 @@ export function AjustesPage() {
       <div className="flex flex-col gap-2 lg:flex-row">
         <input
           className="min-w-0 flex-1 rounded-lg border border-metro-border bg-metro-panel px-3 py-2 text-sm font-medium text-metro-text outline-none focus:border-metro-red"
+          aria-label={field.label}
+          disabled={savingRoutes}
           onChange={(event) => setRoute(field.key, event.target.value)}
           placeholder={field.placeholder}
           type="text"
@@ -718,6 +751,8 @@ export function AjustesPage() {
         {field.selector && (
           <button
             className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg border border-metro-border bg-metro-panel px-3 py-2 text-xs font-semibold text-metro-text hover:border-metro-red"
+            aria-label={`Seleccionar ruta de ${field.label}`}
+            disabled={savingRoutes}
             onClick={() => void selectRoute(field)}
             type="button"
           >
@@ -774,6 +809,20 @@ export function AjustesPage() {
           </div>
         </div>
 
+        <div className="mt-3 flex flex-wrap items-center justify-between gap-2 rounded-xl border border-metro-border bg-metro-surface p-3" id="ajustes-guardar-rutas">
+          <div className="min-w-0 flex-1">
+            <p className="text-sm font-bold text-metro-text">Rutas compartidas · Plantillas Word y copias/documentación</p>
+            <p className="text-xs text-metro-muted">Guardar aplica los cambios a todos los usuarios de la base activa. Los catálogos y las operaciones de mantenimiento tienen sus propios controles.</p>
+            {status && <p role="status" className="mt-1 text-xs font-semibold text-metro-text">{status}</p>}
+          </div>
+          <ActionButton variant="save" icon={Save} disabled={!routesDirty || savingRoutes} loading={savingRoutes} onClick={() => void handleSaveRoutes()}>Guardar rutas compartidas</ActionButton>
+          {routesDirty && <ActionButton variant="secondary" disabled={savingRoutes} onClick={() => {
+            if (window.confirm('¿Descartar las modificaciones de rutas sin guardar?')) {
+              setRouteEdits({});
+              setStatus('Cambios de rutas descartados.');
+            }
+          }}>Descartar cambios de rutas</ActionButton>}
+        </div>
         <div className="mt-4 border-t border-metro-border/80 pt-3">
           <p className="ui-eyebrow mb-2 text-metro-muted">
             Accesos directos
@@ -789,7 +838,7 @@ export function AjustesPage() {
               </span>
               <span className="min-w-0">
                 <span className="block text-sm font-bold text-metro-text">Base de datos</span>
-                <span className="block text-xs text-metro-muted">Ruta, bloqueos y copias</span>
+                <span className="block text-xs text-metro-muted">Conexión, bloqueos y mantenimiento</span>
               </span>
             </button>
             <button
@@ -969,37 +1018,6 @@ export function AjustesPage() {
         <div className="border-t border-metro-border p-4">
           <div className="grid gap-3 xl:grid-cols-2">{EXPORT_FIELDS.map(renderRouteField)}</div>
 
-          <div className="mt-4 flex flex-col gap-3 rounded-xl border border-metro-border bg-metro-surface p-3 sm:flex-row sm:items-center sm:justify-between">
-            <div>
-              <p className="text-sm font-bold text-metro-text">
-                {routesDirty ? 'Hay cambios pendientes en las rutas' : 'Rutas compartidas actualizadas'}
-              </p>
-              <p className="mt-0.5 text-xs text-metro-muted">
-                El guardado se realiza una sola vez para evitar escrituras continuas en la base compartida.
-              </p>
-            </div>
-            <button
-              className="inline-flex shrink-0 items-center justify-center gap-2 rounded-lg bg-metro-red px-4 py-2 text-sm font-semibold text-white hover:bg-metro-dark disabled:cursor-not-allowed disabled:opacity-50"
-              disabled={!routesDirty || savingRoutes}
-              onClick={() => void handleSaveRoutes()}
-              type="button"
-            >
-              <Save size={16} />
-              {savingRoutes ? 'Guardando…' : 'Guardar rutas compartidas'}
-            </button>
-          </div>
-
-          {status && (
-            <p
-              className={`mt-3 text-xs font-semibold ${
-                /no se ha podido|debe ser|conflicto|error/i.test(status)
-                  ? 'text-amber-300'
-                  : 'text-metro-success'
-              }`}
-            >
-              {status}
-            </p>
-          )}
         </div>
       </details>
 
@@ -1010,9 +1028,10 @@ export function AjustesPage() {
         visible={routesDirty}
         saving={savingRoutes}
         pendingLabel="Cambios de Ajustes pendientes"
-        buttonLabel="Guardar cambios"
-        savingLabel="Guardando cambios…"
+        buttonLabel="Guardar rutas compartidas"
+        savingLabel="Guardando rutas…"
         suppressWhenPageHeaderHasActions={false}
+        suppressWhenSelectorVisible="#ajustes-guardar-rutas"
         onSave={handleSaveRoutes}
       />
     </section>
