@@ -91,12 +91,13 @@ export function LoteriaPage() {
   const [remoteConflict, setRemoteConflict] = useState(false);
   const [workflowSaving, setWorkflowSaving] = useState(false);
   const [draftSaving, setDraftSaving] = useState(false);
+  const [cashSaving, setCashSaving] = useState(false);
   const draftSavingRef = useRef(false);
   const [openingCampaign, setOpeningCampaign] = useState(false);
   const { confirm: confirmCampaign, dialogNode: campaignDialogNode } = useAppDialog();
   const [excelSyncing, setExcelSyncing] = useState(false);
   const previousSavedCampaign = useRef(campaign);
-  const campaignBusy = draftSaving || workflowSaving || openingCampaign || excelSyncing;
+  const campaignBusy = draftSaving || cashSaving || workflowSaving || openingCampaign || excelSyncing;
 
   useEffect(() => {
     load();
@@ -308,6 +309,7 @@ export function LoteriaPage() {
       setMessage('Guarda primero los cambios pendientes de Lotería antes de registrar movimientos o arqueos.');
       return false;
     }
+    setCashSaving(true);
     try {
       const result = await saveCampaign(next);
       setMessage(result.ok ? success : result.message);
@@ -320,6 +322,8 @@ export function LoteriaPage() {
     } catch (error) {
       setMessage(error instanceof Error ? error.message : 'Error al guardar el arqueo.');
       return false;
+    } finally {
+      setCashSaving(false);
     }
   };
 
